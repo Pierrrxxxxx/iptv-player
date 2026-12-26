@@ -1,6 +1,7 @@
 package com.example.iptvplayer
 
 import android.graphics.Color as AndroidColor
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,9 +55,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 
 @Composable
@@ -103,11 +102,17 @@ fun PlayerScreen(
     DisposableEffect(exoPlayer, channel.id, channel.url, channel.userAgent, channel.referer) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                playerError = buildPlayerErrorDetails(
+                val details = buildPlayerErrorDetails(
                     errorCodeName = error.errorCodeName,
                     causes = generateSequence<Throwable>(error) { it.cause }.toList(),
                     url = channel.url,
                 )
+                Log.w(
+                    "PlayerScreen",
+                    "Error pemutaran: code=${details.errorCodeName}, status=${details.httpStatus}, " +
+                        "host=${details.host}, penyebab=${details.cause}",
+                )
+                playerError = details
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -123,6 +128,7 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(exoPlayer, channel.id, channel.url, channel.userAgent, channel.referer) {
+        Log.d("PlayerScreen", "Menyiapkan pemutaran channel id=${channel.id}, nama=${channel.name}")
         playerError = null
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
@@ -276,37 +282,29 @@ fun PlayerScreen(
                 ) {
                     val controlModifier = if (compact) Modifier.weight(1f) else Modifier
 
-                    OutlinedButton(
+                    TvButton(
+                        text = if (compact) "‹" else "▲ Sebelumnya",
                         onClick = onPrevious,
                         enabled = canSwitchChannel,
                         modifier = controlModifier,
-                    ) {
-                        Text(
-                            text = if (compact) "‹" else "▲ Sebelumnya",
-                            maxLines = 1,
-                        )
-                    }
+                        compact = compact,
+                    )
 
-                    Button(
+                    TvButton(
+                        text = if (compact) "Daftar" else "Daftar Channel",
                         onClick = onBackToList,
                         modifier = controlModifier.focusRequester(controlsFocusRequester),
-                    ) {
-                        Text(
-                            text = if (compact) "Daftar" else "Daftar Channel",
-                            maxLines = 1,
-                        )
-                    }
+                        primary = true,
+                        compact = compact,
+                    )
 
-                    OutlinedButton(
+                    TvButton(
+                        text = if (compact) "›" else "Berikutnya ▼",
                         onClick = onNext,
                         enabled = canSwitchChannel,
                         modifier = controlModifier,
-                    ) {
-                        Text(
-                            text = if (compact) "›" else "Berikutnya ▼",
-                            maxLines = 1,
-                        )
-                    }
+                        compact = compact,
+                    )
                 }
             }
         }

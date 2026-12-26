@@ -1,9 +1,14 @@
 package com.example.iptvplayer
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,12 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -161,6 +162,10 @@ fun IptvApp(storage: PlaylistStorage) {
                     playlist = currentPlaylist,
                     selectedChannelId = selectedChannelId,
                     onChannelClick = { channel ->
+                        Log.d(
+                            "IptvApp",
+                            "Channel diklik: id=${channel.id}, nama=${channel.name} -> buka Player",
+                        )
                         selectedChannelId = channel.id
                         screen = AppScreen.Player
                     },
@@ -288,17 +293,18 @@ private fun SetupScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                TvButton(
+                    text = if (isLoading) "Memuat playlist..." else "Simpan & Muat",
                     onClick = { if (!isLoading) onSubmit() },
-                ) {
-                    Text(text = if (isLoading) "Memuat playlist..." else "Simpan & Muat")
-                }
+                    enabled = !isLoading,
+                    primary = true,
+                )
                 if (canCancel) {
-                    OutlinedButton(
+                    TvButton(
+                        text = "Batal",
                         onClick = { if (!isLoading) onCancel() },
-                    ) {
-                        Text(text = "Batal")
-                    }
+                        enabled = !isLoading,
+                    )
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -424,15 +430,16 @@ private fun BrowserStatusScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
+                    TvButton(
+                        text = "Coba Lagi",
                         onClick = onRetry,
                         modifier = Modifier.focusRequester(retryFocusRequester),
-                    ) {
-                        Text(text = "Coba Lagi")
-                    }
-                    OutlinedButton(onClick = onEditUrl) {
-                        Text(text = "Ubah URL")
-                    }
+                        primary = true,
+                    )
+                    TvButton(
+                        text = "Ubah URL",
+                        onClick = onEditUrl,
+                    )
                 }
             }
         } else {
@@ -491,9 +498,10 @@ private fun ChannelBrowserScreen(
                         color = Color(0xFF94A3B8),
                     )
                 }
-                OutlinedButton(onClick = onEditUrl) {
-                    Text(text = "Ubah URL")
-                }
+                TvButton(
+                    text = "Ubah URL",
+                    onClick = onEditUrl,
+                )
             }
             Spacer(Modifier.height(20.dp))
             LazyColumn(
@@ -573,65 +581,61 @@ private fun ChannelCard(
     modifier: Modifier = Modifier,
 ) {
     val cardShape = RoundedCornerShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
 
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = CardDefaults.shape(shape = cardShape),
-        colors = CardDefaults.colors(
-            containerColor = if (isCurrent) Color(0xFF132A4F) else Color(0xFF0F1A2B),
-            contentColor = Color(0xFFE2E8F0),
-            focusedContainerColor = Color(0xFF2563EB),
-            focusedContentColor = Color.White,
-            pressedContainerColor = Color(0xFF1D4ED8),
-            pressedContentColor = Color.White,
-        ),
-        scale = CardDefaults.scale(scale = 1f, focusedScale = 1.025f),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isCurrent) Color(0xFF60A5FA) else Color(0xFF1E293B),
-                ),
-                shape = cardShape,
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(width = 3.dp, color = Color(0xFFDBEAFE)),
-                shape = cardShape,
-            ),
-            pressedBorder = Border(
-                border = BorderStroke(width = 3.dp, color = Color(0xFFDBEAFE)),
-                shape = cardShape,
-            ),
-        ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (isCurrent) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Sedang diputar",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = if (isCurrent) "▶" else "›",
-                style = MaterialTheme.typography.titleLarge,
+    val containerColor = when {
+        isPressed -> Color(0xFF1D4ED8)
+        isFocused -> Color(0xFF2563EB)
+        isCurrent -> Color(0xFF132A4F)
+        else -> Color(0xFF0F1A2B)
+    }
+    val contentColor = if (isFocused || isPressed) Color.White else Color(0xFFE2E8F0)
+    val borderColor = when {
+        isFocused -> Color(0xFFDBEAFE)
+        isCurrent -> Color(0xFF60A5FA)
+        else -> Color(0xFF1E293B)
+    }
+    val borderWidth = if (isFocused) 3.dp else 1.dp
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(containerColor, cardShape)
+            .border(borderWidth, borderColor, cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
             )
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = contentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isCurrent) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Sedang diputar",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                )
+            }
         }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = if (isCurrent) "▶" else "›",
+            style = MaterialTheme.typography.titleLarge,
+            color = contentColor,
+        )
     }
 }
