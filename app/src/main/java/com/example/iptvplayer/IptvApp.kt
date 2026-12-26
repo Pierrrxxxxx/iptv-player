@@ -85,6 +85,7 @@ private enum class AppScreen {
     Browser,
     Player,
     Playlists,
+    Categories,
 }
 
 @Composable
@@ -107,6 +108,9 @@ fun IptvApp(storage: PlaylistStorage) {
     var selectedCategoryName by remember { mutableStateOf<String?>(null) }
     var favoriteKeys by remember {
         mutableStateOf(initialActive?.id?.let { storage.getFavoriteKeys(it) } ?: emptySet())
+    }
+    var hiddenCategories by remember {
+        mutableStateOf(initialActive?.id?.let { storage.getHiddenCategories(it) } ?: emptySet())
     }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -155,6 +159,7 @@ fun IptvApp(storage: PlaylistStorage) {
                 selectedChannelId = null
                 selectedCategoryName = null
                 favoriteKeys = storage.getFavoriteKeys(source.id)
+                hiddenCategories = storage.getHiddenCategories(source.id)
                 screen = AppScreen.Browser
             } catch (e: PlaylistException) {
                 if (requestId == loadRequestId) {
@@ -265,6 +270,7 @@ fun IptvApp(storage: PlaylistStorage) {
         activePlaylist = source
         activePlaylistId = source.id
         favoriteKeys = storage.getFavoriteKeys(source.id)
+        hiddenCategories = storage.getHiddenCategories(source.id)
         selectedChannelId = null
         selectedCategoryName = null
         playlist = null
@@ -281,6 +287,7 @@ fun IptvApp(storage: PlaylistStorage) {
             activePlaylist = newActive
             activePlaylistId = newActive?.id
             favoriteKeys = newActive?.id?.let { storage.getFavoriteKeys(it) } ?: emptySet()
+            hiddenCategories = newActive?.id?.let { storage.getHiddenCategories(it) } ?: emptySet()
             selectedChannelId = null
             selectedCategoryName = null
             if (newActive != null) {
@@ -326,6 +333,10 @@ fun IptvApp(storage: PlaylistStorage) {
         screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup
     }
 
+    BackHandler(enabled = screen == AppScreen.Categories) {
+        screen = AppScreen.Browser
+    }
+
     when (screen) {
         AppScreen.Setup -> PlaylistFormScreen(
             title = formTitle,
@@ -364,6 +375,38 @@ fun IptvApp(storage: PlaylistStorage) {
             },
         )
 
+        AppScreen.Categories -> {
+            val currentPlaylist = playlist
+            if (currentPlaylist == null) {
+                LaunchedEffect(Unit) {
+                    screen = AppScreen.Browser
+                }
+            } else {
+                CategoryManagerScreen(
+                    playlistName = activePlaylist?.name ?: "Playlist",
+                    groups = currentPlaylist.groups,
+                    hiddenCategories = hiddenCategories,
+                    onToggle = { category ->
+                        val playlistId = activePlaylist?.id
+                        if (playlistId != null) {
+                            val updated = if (category in hiddenCategories) {
+                                hiddenCategories - category
+                            } else {
+                                hiddenCategories + category
+                            }
+                            hiddenCategories = updated
+                            storage.saveHiddenCategories(playlistId, updated)
+                            Log.d(
+                                "IptvApp",
+                                "Kategori ${if (category in updated) "disembunyikan" else "ditampilkan"}: $category",
+                            )
+                        }
+                    },
+                    onBack = { screen = AppScreen.Browser },
+                )
+            }
+        }
+
         AppScreen.Browser -> {
             val currentPlaylist = playlist
             if (currentPlaylist == null) {
@@ -379,6 +422,7 @@ fun IptvApp(storage: PlaylistStorage) {
                     selectedChannelId = selectedChannelId,
                     selectedCategoryName = selectedCategoryName,
                     favoriteKeys = favoriteKeys,
+                    hiddenCategories = hiddenCategories,
                     onSelectCategory = { selectedCategoryName = it },
                     onChannelClick = { channel ->
                         Log.d(
@@ -404,6 +448,7 @@ fun IptvApp(storage: PlaylistStorage) {
                         }
                     },
                     onManagePlaylists = { screen = AppScreen.Playlists },
+                    onManageCategories = { screen = AppScreen.Categories },
                     onEditUrl = {
                         activePlaylist?.let {
                             openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Browser)
@@ -534,25 +579,31 @@ private fun ChannelBrowserScreen(
     selectedChannelId: Int?,
     selectedCategoryName: String?,
     favoriteKeys: Set<String>,
+    hiddenCategories: Set<String>,
     onSelectCategory: (String) -> Unit,
     onChannelClick: (Channel) -> Unit,
     onToggleFavorite: (Channel) -> Unit,
     onManagePlaylists: () -> Unit,
+    onManageCategories: () -> Unit,
     onEditUrl: () -> Unit,
 ) {
     val favoriteChannels = remember(playlist, favoriteKeys) {
         playlist.channels.filter { it.favoriteKey() in favoriteKeys }
     }
-    val displayGroups = remember(playlist, favoriteKeys) {
+    val visibleGroups = remember(playlist, hiddenCategories) {
+        playlist.groups.filter { group -> group.name !in hiddenCategories }
+    }
+    val displayGroups = remember(playlist, favoriteKeys, hiddenCategories) {
         val favoriteGroup = ChannelGroup(FAVORITES_CATEGORY, favoriteChannels)
-        listOf(favoriteGroup) + playlist.groups.map { group ->
+        listOf(favoriteGroup) + visibleGroups.map { group ->
             val (favorites, others) = group.channels.partition { it.favoriteKey() in favoriteKeys }
             group.copy(channels = favorites + others)
         }
     }
-    val fallbackCategory = remember(playlist) {
-        playlist.groups.firstOrNull { it.name == "Indonesia Channels" }?.name
-            ?: playlist.groups.first().name
+    val fallbackCategory = remember(visibleGroups) {
+        visibleGroups.firstOrNull { it.name == "Indonesia Channels" }?.name
+            ?: visibleGroups.firstOrNull()?.name
+            ?: FAVORITES_CATEGORY
     }
     val activeCategory = selectedCategoryName
         ?.takeIf { name -> displayGroups.any { it.name == name } }
@@ -620,6 +671,11 @@ private fun ChannelBrowserScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TvButton(
+                        text = "Kelola Kategori",
+                        onClick = onManageCategories,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TvButton(
                         text = "Ubah URL",
                         onClick = onEditUrl,
                         modifier = Modifier.fillMaxWidth(),
@@ -667,25 +723,38 @@ private fun ChannelBrowserScreen(
                 }
                 Spacer(Modifier.height(TvDimens.HeaderGap))
                 if (currentGroup.channels.isEmpty()) {
-                    val firstRealCategory = playlist.groups.first().name
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "Belum ada channel favorit.\nTahan OK atau tahan sentuh pada channel untuk menambahkan.",
+                                text = if (visibleGroups.isEmpty()) {
+                                    "Semua kategori sedang disembunyikan."
+                                } else {
+                                    "Belum ada channel favorit.\nTahan OK atau tahan sentuh pada channel untuk menambahkan."
+                                },
                                 fontSize = TvDimens.HeaderSubtitleFontSize,
                                 color = IptvColors.TextMuted,
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(TvDimens.HeaderGap))
-                            TvButton(
-                                text = "Buka $firstRealCategory",
-                                onClick = { onSelectCategory(firstRealCategory) },
-                                modifier = Modifier.focusRequester(emptyFocusRequester),
-                                primary = true,
-                            )
+                            if (visibleGroups.isEmpty()) {
+                                TvButton(
+                                    text = "Kelola Kategori",
+                                    onClick = onManageCategories,
+                                    modifier = Modifier.focusRequester(emptyFocusRequester),
+                                    primary = true,
+                                )
+                            } else {
+                                val firstVisibleCategory = visibleGroups.first().name
+                                TvButton(
+                                    text = "Buka $firstVisibleCategory",
+                                    onClick = { onSelectCategory(firstVisibleCategory) },
+                                    modifier = Modifier.focusRequester(emptyFocusRequester),
+                                    primary = true,
+                                )
+                            }
                         }
                     }
                 } else {

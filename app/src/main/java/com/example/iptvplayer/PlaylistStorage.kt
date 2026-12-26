@@ -135,7 +135,10 @@ class PlaylistStorage(context: Context) {
         if (playlists.none { it.id == id }) return getActivePlaylist()
         playlists.removeAll { it.id == id }
         savePlaylists(playlists)
-        preferences.edit().remove(favoritePreferencesKey(id)).apply()
+        preferences.edit()
+            .remove(favoritePreferencesKey(id))
+            .remove(hiddenCategoriesPreferencesKey(id))
+            .apply()
 
         val activeId = preferences.getString(KEY_ACTIVE_PLAYLIST_ID, null)
         if (activeId == id || activeId == null) {
@@ -166,8 +169,22 @@ class PlaylistStorage(context: Context) {
         preferences.edit().putStringSet(favoritePreferencesKey(playlistId), keys).apply()
     }
 
+    fun getHiddenCategories(playlistId: String): Set<String> = preferences
+        .getStringSet(hiddenCategoriesPreferencesKey(playlistId), emptySet())
+        ?.toSet()
+        ?: emptySet()
+
+    fun saveHiddenCategories(playlistId: String, categories: Set<String>) {
+        preferences.edit()
+            .putStringSet(hiddenCategoriesPreferencesKey(playlistId), categories)
+            .apply()
+    }
+
     private fun favoritePreferencesKey(playlistId: String): String =
         "$KEY_FAVORITE_CHANNELS_PREFIX$playlistId"
+
+    private fun hiddenCategoriesPreferencesKey(playlistId: String): String =
+        "$KEY_HIDDEN_CATEGORIES_PREFIX$playlistId"
 
     private fun legacyPlaylistName(url: String): String = try {
         URI(url).host
@@ -184,6 +201,7 @@ class PlaylistStorage(context: Context) {
         const val KEY_ACTIVE_PLAYLIST_ID = "active_playlist_id"
         const val KEY_VIDEO_SCALE_MODE = "video_scale_mode"
         const val KEY_FAVORITE_CHANNELS_PREFIX = "favorite_channels_"
+        const val KEY_HIDDEN_CATEGORIES_PREFIX = "hidden_categories_"
 
         // Key lama sebelum dukungan multi-playlist; dipakai untuk migrasi otomatis.
         const val KEY_LEGACY_PLAYLIST_URL = "playlist_url"
