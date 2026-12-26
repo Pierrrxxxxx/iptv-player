@@ -147,7 +147,7 @@ fun IptvApp(storage: PlaylistStorage) {
     val rootView = LocalView.current
     LaunchedEffect(screen) {
         withFrameNanos { }
-        rootView.findActivity()?.enableImmersiveMode()
+        rootView.context.findActivity()?.enableImmersiveMode()
     }
 
     BackHandler(enabled = screen == AppScreen.Setup && playlist != null) {
@@ -283,13 +283,13 @@ private fun SetupScreen(
         imm?.hideSoftInputFromWindow(view.windowToken, 0)
         focusManager.clearFocus()
         view.clearFocus()
-        view.findActivity()?.enableImmersiveMode()
+        view.context.findActivity()?.enableImmersiveMode()
         onSubmit()
     }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        view.findActivity()?.enableImmersiveMode()
+        view.context.findActivity()?.enableImmersiveMode()
         urlFocusRequester.requestFocus()
     }
 
