@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -36,12 +35,11 @@ internal fun TvButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     primary: Boolean = false,
-    compact: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(TvDimens.ButtonRadius)
 
     val containerColor = when {
         !enabled -> Color.Transparent
@@ -65,9 +63,9 @@ internal fun TvButton(
 
     Box(
         modifier = modifier
-            .height(if (compact) 44.dp else 48.dp)
+            .height(TvDimens.ButtonHeight)
             .background(containerColor, shape)
-            .border(2.dp, borderColor, shape)
+            .border(TvDimens.BorderWidth, borderColor, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -75,14 +73,14 @@ internal fun TvButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = if (compact) 10.dp else 18.dp),
+            .padding(horizontal = TvDimens.ButtonPaddingH),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            fontSize = if (compact) 14.sp else 16.sp,
+            fontSize = TvDimens.ButtonFontSize,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

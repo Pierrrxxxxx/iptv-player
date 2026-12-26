@@ -5,11 +5,9 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -273,131 +272,125 @@ fun PlayerScreen(
                 },
         )
 
-        playerError?.let { error ->
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 32.dp)
-                    .padding(top = 104.dp, bottom = 160.dp)
-                    .fillMaxWidth()
-                    .widthIn(max = 760.dp)
-                    .background(Color(0xE6131823), RoundedCornerShape(16.dp))
-                    .border(2.dp, IptvColors.Error, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-            ) {
-                Text(
-                    text = "Pemutaran gagal",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = IptvColors.ErrorSoft,
-                )
-                Spacer(Modifier.height(12.dp))
-                PlayerErrorRow(label = "Error code", value = error.errorCodeName)
-                PlayerErrorRow(label = "Penyebab", value = error.cause)
-                PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
-                PlayerErrorRow(label = "Host", value = error.host)
-            }
-        }
-
-        if (controlsVisible) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xCC0B0E14), Color(0x000B0E14)),
-                        ),
-                    )
-                    .padding(horizontal = 32.dp, vertical = 24.dp),
-            ) {
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IptvColors.TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${channel.category}  •  Channel $channelNumber dari $channelCount",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = IptvColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0x000B0E14), Color(0xE60B0E14)),
-                        ),
-                    )
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "Atas / Bawah: ganti channel • OK: tampilkan kontrol",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 14.sp,
-                    color = IptvColors.TextMuted,
-                )
-                Spacer(Modifier.height(12.dp))
-                BoxWithConstraints(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
+        // Overlay memakai kanvas desain TV 960x540dp yang diskalakan proporsional.
+        ScaledTvCanvas(
+            modifier = Modifier.fillMaxSize(),
+            backgroundColor = null,
+        ) {
+            playerError?.let { error ->
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 78.dp, bottom = 120.dp)
+                        .widthIn(max = 570.dp)
+                        .fillMaxWidth()
+                        .background(Color(0xE6131823), RoundedCornerShape(TvDimens.CardRadius))
+                        .border(
+                            TvDimens.BorderWidth,
+                            IptvColors.Error,
+                            RoundedCornerShape(TvDimens.CardRadius),
+                        )
+                        .padding(horizontal = TvDimens.CardPadding, vertical = 15.dp),
                 ) {
-                    val compact = maxWidth < 640.dp
-                    val canSwitchChannel = channelCount > 1
+                    Text(
+                        text = "Pemutaran gagal",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = IptvColors.ErrorSoft,
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    PlayerErrorRow(label = "Error code", value = error.errorCodeName)
+                    PlayerErrorRow(label = "Penyebab", value = error.cause)
+                    PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
+                    PlayerErrorRow(label = "Host", value = error.host)
+                }
+            }
 
+            if (controlsVisible) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xCC0B0E14), Color(0x000B0E14)),
+                            ),
+                        )
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                ) {
+                    Text(
+                        text = channel.name,
+                        fontSize = TvDimens.PlayerTitleFontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = IptvColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "${channel.category}  •  Channel $channelNumber dari $channelCount",
+                        fontSize = TvDimens.HeaderSubtitleFontSize,
+                        color = IptvColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                val canSwitchChannel = channelCount > 1
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0x000B0E14), Color(0xE60B0E14)),
+                            ),
+                        )
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Atas / Bawah: ganti channel • OK: tampilkan kontrol",
+                        fontSize = TvDimens.PlayerHintFontSize,
+                        color = IptvColors.TextMuted,
+                    )
+                    Spacer(Modifier.height(9.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(
-                            if (compact) 8.dp else 16.dp,
+                            12.dp,
                             Alignment.CenterHorizontally,
                         ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val controlModifier = if (compact) Modifier.weight(1f) else Modifier
-
                         TvButton(
-                            text = if (compact) "‹" else "▲ Sebelumnya",
+                            text = "▲ Sebelumnya",
                             onClick = {
                                 onPrevious()
                                 keepControlsAlive()
                             },
                             enabled = canSwitchChannel,
-                            modifier = controlModifier,
-                            compact = compact,
                         )
 
                         TvButton(
-                            text = if (compact) "Daftar" else "Daftar Channel",
+                            text = "Daftar Channel",
                             onClick = onBackToList,
-                            modifier = controlModifier.focusRequester(controlsFocusRequester),
+                            modifier = Modifier.focusRequester(controlsFocusRequester),
                             primary = true,
-                            compact = compact,
                         )
 
                         TvButton(
-                            text = if (compact) "›" else "Berikutnya ▼",
+                            text = "Berikutnya ▼",
                             onClick = {
                                 onNext()
                                 keepControlsAlive()
                             },
                             enabled = canSwitchChannel,
-                            modifier = controlModifier,
-                            compact = compact,
                         )
 
                         TvButton(
-                            text = if (compact) videoScaleMode.label else "Ukuran: ${videoScaleMode.label}",
+                            text = "Ukuran: ${videoScaleMode.label}",
                             onClick = {
                                 val nextMode = videoScaleMode.next()
                                 videoScaleMode = nextMode
@@ -405,8 +398,6 @@ fun PlayerScreen(
                                 Log.d("PlayerScreen", "Ukuran video: ${nextMode.label}")
                                 keepControlsAlive()
                             },
-                            modifier = controlModifier,
-                            compact = compact,
                         )
                     }
                 }
@@ -423,20 +414,20 @@ private fun PlayerErrorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
             text = label,
-            modifier = Modifier.width(112.dp),
-            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.width(84.dp),
+            fontSize = TvDimens.BodyFontSize,
             fontWeight = FontWeight.SemiBold,
             color = IptvColors.ErrorSoft,
         )
         Text(
             text = value,
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = TvDimens.BodyFontSize,
             color = IptvColors.TextPrimary,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,

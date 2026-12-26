@@ -6,7 +6,9 @@ Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 
 - Input URL playlist M3U/M3U8 yang disimpan lokal di perangkat.
 - Parser M3U untuk mengambil nama channel, URL stream, dan kategori (`group-title` / `#EXTGRP`).
-- Daftar channel dikelompokkan per kategori.
+- Daftar channel dikelompokkan per kategori dengan grid 4 kolom; kanvas UI mengikuti TV 960x540dp dan diskalakan proporsional di layar lebih pendek.
+- Favorit channel (tahan OK remote atau tahan sentuh) disimpan lokal, tampil di kategori `★ Favorit`, dan muncul paling atas di kategorinya.
+- Judul dan subjudul kartu channel diambil dari nama M3U: `RCTI (Vision+)` menjadi judul `RCTI` dan subjudul `Vision+`.
 - Pemutaran fullscreen HLS, DASH, progressive (MP4/MP3), dan MPEG-TS dengan Media3 ExoPlayer; playback baru dimulai setelah channel dipilih.
 - Header `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix `|User-Agent=...|Referer=...` pada URL stream, lalu dikirim saat memutar.
 - Error pemutar ditampilkan di layar (nama kode error, penyebab, status HTTP, dan host saja tanpa URL lengkap).

@@ -5,13 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,6 +52,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -67,6 +71,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class AppScreen {
@@ -88,6 +94,7 @@ fun IptvApp(storage: PlaylistStorage) {
     }
     var selectedChannelId by remember { mutableStateOf<Int?>(null) }
     var selectedCategoryName by remember { mutableStateOf<String?>(null) }
+    var favoriteKeys by remember { mutableStateOf(storage.getFavoriteKeys()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -172,6 +179,7 @@ fun IptvApp(storage: PlaylistStorage) {
                     playlist = currentPlaylist,
                     selectedChannelId = selectedChannelId,
                     selectedCategoryName = selectedCategoryName,
+                    favoriteKeys = favoriteKeys,
                     onSelectCategory = { selectedCategoryName = it },
                     onChannelClick = { channel ->
                         Log.d(
@@ -180,6 +188,18 @@ fun IptvApp(storage: PlaylistStorage) {
                         )
                         selectedChannelId = channel.id
                         screen = AppScreen.Player
+                    },
+                    onToggleFavorite = { channel ->
+                        val key = channel.favoriteKey()
+                        val wasFavorite = key in favoriteKeys
+                        val updated = if (wasFavorite) favoriteKeys - key else favoriteKeys + key
+                        favoriteKeys = updated
+                        storage.saveFavoriteKeys(updated)
+                        Log.d(
+                            "IptvApp",
+                            "Favorit ${if (wasFavorite) "dihapus" else "ditambah"}: " +
+                                "id=${channel.id}, nama=${channel.name}",
+                        )
                     },
                     onEditUrl = {
                         urlInput = savedUrl.orEmpty()
@@ -248,87 +268,88 @@ private fun SetupScreen(
         urlFocusRequester.requestFocus()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(IptvColors.Background)
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 40.dp, vertical = 36.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
+    ScaledTvCanvas(modifier = Modifier.fillMaxSize()) {
+        Box(
             modifier = Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxWidth(),
+                .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = TvDimens.MainPaddingH, vertical = TvDimens.MainPaddingV),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Text(
-                text = "IPTV Player",
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Bold,
-                color = IptvColors.TextPrimary,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Masukkan URL playlist M3U. Playlist akan disimpan di perangkat ini.",
-                fontSize = 16.sp,
-                color = IptvColors.TextMuted,
-            )
-            Spacer(Modifier.height(28.dp))
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(IptvColors.Surface, RoundedCornerShape(20.dp))
-                    .padding(24.dp),
+                    .widthIn(max = TvDimens.SetupMaxWidth)
+                    .fillMaxWidth(),
             ) {
                 Text(
-                    text = "URL Playlist M3U",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
+                    text = "IPTV Player",
+                    fontSize = TvDimens.HeaderTitleFontSize,
+                    fontWeight = FontWeight.Bold,
                     color = IptvColors.TextPrimary,
                 )
-                Spacer(Modifier.height(10.dp))
-                PlaylistUrlField(
-                    value = url,
-                    onValueChange = onUrlChange,
-                    onSubmit = onSubmit,
-                    isError = errorMessage != null,
-                    modifier = Modifier.focusRequester(urlFocusRequester),
+                Spacer(Modifier.height(TvDimens.HeaderSubtitleGap))
+                Text(
+                    text = "Masukkan URL playlist M3U. Playlist akan disimpan di perangkat ini.",
+                    fontSize = TvDimens.HeaderSubtitleFontSize,
+                    color = IptvColors.TextMuted,
                 )
-                if (errorMessage != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = errorMessage,
-                        fontSize = 14.sp,
-                        color = IptvColors.Error,
-                    )
-                }
-                Spacer(Modifier.height(24.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Spacer(Modifier.height(TvDimens.HeaderGap))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(IptvColors.Surface, RoundedCornerShape(TvDimens.CardRadius))
+                        .padding(TvDimens.CardPadding),
                 ) {
-                    TvButton(
-                        text = if (isLoading) "Memuat playlist..." else "Simpan & Muat",
-                        onClick = { if (!isLoading) onSubmit() },
-                        enabled = !isLoading,
-                        primary = true,
+                    Text(
+                        text = "URL Playlist M3U",
+                        fontSize = TvDimens.LabelFontSize,
+                        fontWeight = FontWeight.Medium,
+                        color = IptvColors.TextPrimary,
                     )
-                    if (canCancel) {
-                        TvButton(
-                            text = "Batal",
-                            onClick = { if (!isLoading) onCancel() },
-                            enabled = !isLoading,
+                    Spacer(Modifier.height(7.5.dp))
+                    PlaylistUrlField(
+                        value = url,
+                        onValueChange = onUrlChange,
+                        onSubmit = onSubmit,
+                        isError = errorMessage != null,
+                        modifier = Modifier.focusRequester(urlFocusRequester),
+                    )
+                    if (errorMessage != null) {
+                        Spacer(Modifier.height(9.dp))
+                        Text(
+                            text = errorMessage,
+                            fontSize = TvDimens.HintFontSize,
+                            color = IptvColors.Error,
                         )
                     }
+                    Spacer(Modifier.height(TvDimens.CardPadding))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TvButton(
+                            text = if (isLoading) "Memuat playlist..." else "Simpan & Muat",
+                            onClick = { if (!isLoading) onSubmit() },
+                            enabled = !isLoading,
+                            primary = true,
+                        )
+                        if (canCancel) {
+                            TvButton(
+                                text = "Batal",
+                                onClick = { if (!isLoading) onCancel() },
+                                enabled = !isLoading,
+                            )
+                        }
+                    }
                 }
+                Spacer(Modifier.height(15.dp))
+                Text(
+                    text = "Tekan OK pada kolom URL untuk mengetik. Gunakan tombol atas/bawah untuk berpindah fokus.",
+                    fontSize = TvDimens.HintFontSize,
+                    color = IptvColors.TextMuted,
+                )
             }
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = "Tekan OK pada kolom URL untuk mengetik. Gunakan tombol atas/bawah untuk berpindah fokus.",
-                fontSize = 14.sp,
-                color = IptvColors.TextMuted,
-            )
         }
     }
 }
@@ -343,7 +364,7 @@ private fun PlaylistUrlField(
 ) {
     val focusManager = LocalFocusManager.current
     var isFocused by remember { mutableStateOf(false) }
-    val fieldShape = RoundedCornerShape(16.dp)
+    val fieldShape = RoundedCornerShape(TvDimens.FieldRadius)
 
     BasicTextField(
         value = value,
@@ -355,7 +376,7 @@ private fun PlaylistUrlField(
         singleLine = true,
         textStyle = TextStyle(
             color = IptvColors.TextPrimary,
-            fontSize = 18.sp,
+            fontSize = TvDimens.InputFontSize,
         ),
         cursorBrush = SolidColor(IptvColors.Accent),
         keyboardOptions = KeyboardOptions(
@@ -374,7 +395,7 @@ private fun PlaylistUrlField(
                     .fillMaxWidth()
                     .background(IptvColors.SurfaceHigh, fieldShape)
                     .border(
-                        width = 2.dp,
+                        width = TvDimens.BorderWidth,
                         color = when {
                             isError -> IptvColors.Error
                             isFocused -> IptvColors.Accent
@@ -382,13 +403,13 @@ private fun PlaylistUrlField(
                         },
                         shape = fieldShape,
                     )
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .padding(horizontal = TvDimens.FieldPadding, vertical = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
                     Text(
                         text = "https://contoh.com/playlist.m3u",
-                        fontSize = 18.sp,
+                        fontSize = TvDimens.InputFontSize,
                         color = IptvColors.TextMuted,
                     )
                 }
@@ -413,59 +434,60 @@ private fun BrowserStatusScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(IptvColors.Background)
-            .padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (errorMessage != null) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 600.dp)
-                    .fillMaxWidth()
-                    .background(IptvColors.Surface, RoundedCornerShape(20.dp))
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "Playlist gagal dimuat",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IptvColors.TextPrimary,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = errorMessage,
-                    fontSize = 16.sp,
-                    color = IptvColors.ErrorSoft,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(24.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+    ScaledTvCanvas(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = TvDimens.MainPaddingH, vertical = TvDimens.MainPaddingV),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (errorMessage != null) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = TvDimens.StatusMaxWidth)
+                        .fillMaxWidth()
+                        .background(IptvColors.Surface, RoundedCornerShape(TvDimens.CardRadius))
+                        .padding(TvDimens.CardPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    TvButton(
-                        text = "Coba Lagi",
-                        onClick = onRetry,
-                        modifier = Modifier.focusRequester(retryFocusRequester),
-                        primary = true,
+                    Text(
+                        text = "Playlist gagal dimuat",
+                        fontSize = TvDimens.ErrorTitleFontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = IptvColors.TextPrimary,
+                        textAlign = TextAlign.Center,
                     )
-                    TvButton(
-                        text = "Ubah URL",
-                        onClick = onEditUrl,
+                    Spacer(Modifier.height(9.dp))
+                    Text(
+                        text = errorMessage,
+                        fontSize = TvDimens.BodyFontSize,
+                        color = IptvColors.ErrorSoft,
+                        textAlign = TextAlign.Center,
                     )
+                    Spacer(Modifier.height(TvDimens.CardPadding))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TvButton(
+                            text = "Coba Lagi",
+                            onClick = onRetry,
+                            modifier = Modifier.focusRequester(retryFocusRequester),
+                            primary = true,
+                        )
+                        TvButton(
+                            text = "Ubah URL",
+                            onClick = onEditUrl,
+                        )
+                    }
                 }
+            } else {
+                Text(
+                    text = if (isLoading) "Memuat playlist..." else "Menyiapkan playlist...",
+                    fontSize = TvDimens.LoadingFontSize,
+                    color = IptvColors.TextMuted,
+                )
             }
-        } else {
-            Text(
-                text = if (isLoading) "Memuat playlist..." else "Menyiapkan playlist...",
-                fontSize = 20.sp,
-                color = IptvColors.TextMuted,
-            )
         }
     }
 }
@@ -475,63 +497,72 @@ private fun ChannelBrowserScreen(
     playlist: Playlist,
     selectedChannelId: Int?,
     selectedCategoryName: String?,
+    favoriteKeys: Set<String>,
     onSelectCategory: (String) -> Unit,
     onChannelClick: (Channel) -> Unit,
+    onToggleFavorite: (Channel) -> Unit,
     onEditUrl: () -> Unit,
 ) {
+    val favoriteChannels = remember(playlist, favoriteKeys) {
+        playlist.channels.filter { it.favoriteKey() in favoriteKeys }
+    }
+    val displayGroups = remember(playlist, favoriteKeys) {
+        val favoriteGroup = ChannelGroup(FAVORITES_CATEGORY, favoriteChannels)
+        listOf(favoriteGroup) + playlist.groups.map { group ->
+            val (favorites, others) = group.channels.partition { it.favoriteKey() in favoriteKeys }
+            group.copy(channels = favorites + others)
+        }
+    }
     val fallbackCategory = remember(playlist) {
         playlist.groups.firstOrNull { it.name == "Indonesia Channels" }?.name
             ?: playlist.groups.first().name
     }
     val activeCategory = selectedCategoryName
-        ?.takeIf { name -> playlist.groups.any { it.name == name } }
+        ?.takeIf { name -> displayGroups.any { it.name == name } }
         ?: fallbackCategory
-    val currentGroup = playlist.groups.firstOrNull { it.name == activeCategory }
-        ?: playlist.groups.first()
+    val currentGroup = displayGroups.firstOrNull { it.name == activeCategory }
+        ?: displayGroups.first()
+    val channelIds = currentGroup.channels.map { it.id }
     val firstChannelFocusRequester = remember { FocusRequester() }
+    val emptyFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(activeCategory) {
+    LaunchedEffect(activeCategory, channelIds) {
         withFrameNanos { }
-        firstChannelFocusRequester.requestFocus()
+        if (currentGroup.channels.isNotEmpty()) {
+            firstChannelFocusRequester.requestFocus()
+        } else {
+            emptyFocusRequester.requestFocus()
+        }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(IptvColors.Background),
-    ) {
-        val compact = maxWidth < 900.dp
-        val sidebarWidth = if (compact) 216.dp else 280.dp
-        val horizontalPadding = if (compact) 24.dp else 40.dp
-        val verticalPadding = if (compact) 24.dp else 36.dp
-
+    ScaledTvCanvas(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .width(sidebarWidth)
+                    .width(TvDimens.SidebarWidth)
                     .fillMaxHeight()
                     .background(IptvColors.Surface)
                     .padding(
-                        horizontal = if (compact) 14.dp else 20.dp,
-                        vertical = verticalPadding,
+                        horizontal = TvDimens.SidebarPaddingH,
+                        vertical = TvDimens.SidebarPaddingV,
                     ),
             ) {
                 Text(
                     text = "${playlist.groups.size} kategori · ${playlist.channelCount} channel",
-                    fontSize = 14.sp,
+                    fontSize = TvDimens.MetaFontSize,
                     color = IptvColors.TextMuted,
                     modifier = Modifier
-                        .padding(horizontal = 18.dp)
-                        .padding(bottom = 14.dp),
+                        .padding(horizontal = TvDimens.CategoryPaddingH)
+                        .padding(bottom = TvDimens.MetaPaddingBottom),
                 )
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(TvDimens.CategoryGap),
                 ) {
                     items(
-                        items = playlist.groups,
+                        items = displayGroups,
                         key = { group -> group.name },
                     ) { group ->
                         CategoryButton(
@@ -541,7 +572,7 @@ private fun ChannelBrowserScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(TvDimens.CategoryGap))
                 TvButton(
                     text = "Ubah URL",
                     onClick = onEditUrl,
@@ -553,7 +584,10 @@ private fun ChannelBrowserScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                    .padding(
+                        horizontal = TvDimens.MainPaddingH,
+                        vertical = TvDimens.MainPaddingV,
+                    ),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -563,45 +597,57 @@ private fun ChannelBrowserScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = currentGroup.name,
-                            fontSize = if (compact) 30.sp else 36.sp,
+                            fontSize = TvDimens.HeaderTitleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = IptvColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(TvDimens.HeaderSubtitleGap))
                         Text(
                             text = "${currentGroup.channels.size} channel",
-                            fontSize = 16.sp,
+                            fontSize = TvDimens.HeaderSubtitleFontSize,
                             color = IptvColors.TextMuted,
                         )
                     }
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(TvDimens.HeaderGap))
                     Text(
-                        text = if (compact) {
-                            "OK: Putar · Back: Keluar"
-                        } else {
-                            "OK: Putar · Kiri: Kategori · Back: Keluar"
-                        },
-                        fontSize = 14.sp,
+                        text = "OK: Putar · Tahan OK: Favorit · Kiri: Kategori · Back: Keluar",
+                        fontSize = TvDimens.HintFontSize,
                         color = IptvColors.TextMuted,
                         maxLines = 1,
                     )
                 }
-                Spacer(Modifier.height(28.dp))
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val columns = when {
-                        maxWidth >= 560.dp -> 4
-                        maxWidth >= 400.dp -> 3
-                        else -> 2
-                    }
-                    val gap = if (compact) 16.dp else 22.dp
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
+                Spacer(Modifier.height(TvDimens.HeaderGap))
+                if (currentGroup.channels.isEmpty()) {
+                    val firstRealCategory = playlist.groups.first().name
+                    Box(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(gap),
-                        verticalArrangement = Arrangement.spacedBy(gap),
-                        contentPadding = PaddingValues(bottom = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Belum ada channel favorit.\nTahan OK atau tahan sentuh pada channel untuk menambahkan.",
+                                fontSize = TvDimens.HeaderSubtitleFontSize,
+                                color = IptvColors.TextMuted,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(TvDimens.HeaderGap))
+                            TvButton(
+                                text = "Buka $firstRealCategory",
+                                onClick = { onSelectCategory(firstRealCategory) },
+                                modifier = Modifier.focusRequester(emptyFocusRequester),
+                                primary = true,
+                            )
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(TvDimens.GridGap),
+                        verticalArrangement = Arrangement.spacedBy(TvDimens.GridGap),
+                        contentPadding = PaddingValues(bottom = TvDimens.GridGap),
                     ) {
                         itemsIndexed(
                             items = currentGroup.channels,
@@ -610,7 +656,9 @@ private fun ChannelBrowserScreen(
                             ChannelTile(
                                 channel = channel,
                                 isCurrent = channel.id == selectedChannelId,
+                                isFavorite = channel.favoriteKey() in favoriteKeys,
                                 onClick = { onChannelClick(channel) },
+                                onLongClick = { onToggleFavorite(channel) },
                                 modifier = if (index == 0) {
                                     Modifier.focusRequester(firstChannelFocusRequester)
                                 } else {
@@ -635,7 +683,7 @@ private fun CategoryButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(TvDimens.CategoryRadius)
 
     val containerColor = when {
         selected -> IptvColors.NavActiveBg
@@ -652,21 +700,21 @@ private fun CategoryButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(TvDimens.CategoryHeight)
             .background(containerColor, shape)
-            .border(2.dp, borderColor, shape)
-            .clickable(
+            .border(TvDimens.BorderWidth, borderColor, shape)
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = TvDimens.CategoryPaddingH),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = name,
-            fontSize = 17.sp,
+            fontSize = TvDimens.CategoryFontSize,
             fontWeight = FontWeight.Medium,
             color = contentColor,
             maxLines = 1,
@@ -679,90 +727,174 @@ private fun CategoryButton(
 private fun ChannelTile(
     channel: Channel,
     isCurrent: Boolean,
+    isFavorite: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
     val highlighted = isFocused || isPressed
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(TvDimens.TileRadius)
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.07f else 1f,
         label = "channelTileScale",
     )
+    var okPressJob by remember { mutableStateOf<Job?>(null) }
+    var okLongPressTriggered by remember { mutableStateOf(false) }
 
+    val display = remember(channel.name) { parseChannelDisplay(channel.name) }
     val containerColor = if (highlighted) IptvColors.FocusBg else IptvColors.SurfaceHigh
     val contentColor = if (highlighted) IptvColors.FocusText else IptvColors.TextPrimary
-    val sourceLabel = channelSourceLabel(channel.url)
+    val subtitle = when {
+        display.source != null && isCurrent -> "▶ ${display.source}"
+        display.source != null -> display.source
+        isCurrent -> "▶ Sedang diputar"
+        else -> null
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(154.dp)
+            .height(TvDimens.TileHeight)
+            .onPreviewKeyEvent { event ->
+                if (!isOkKey(event.key)) {
+                    false
+                } else {
+                    when (event.type) {
+                        KeyEventType.KeyDown -> {
+                            if (event.nativeKeyEvent.repeatCount == 0) {
+                                okLongPressTriggered = false
+                                okPressJob?.cancel()
+                                okPressJob = scope.launch {
+                                    delay(OK_LONG_PRESS_MS)
+                                    okLongPressTriggered = true
+                                    onLongClick()
+                                }
+                            } else if (!okLongPressTriggered) {
+                                okPressJob?.cancel()
+                                okLongPressTriggered = true
+                                onLongClick()
+                            }
+                            true
+                        }
+
+                        KeyEventType.KeyUp -> {
+                            okPressJob?.cancel()
+                            okPressJob = null
+                            if (!okLongPressTriggered) {
+                                onClick()
+                            }
+                            okLongPressTriggered = false
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
+            }
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .shadow(
-                elevation = if (isFocused) 18.dp else 0.dp,
+                elevation = if (isFocused) TvDimens.TileFocusElevation else 0.dp,
                 shape = shape,
                 clip = false,
             )
             .background(containerColor, shape)
             .then(
                 if (isCurrent && !highlighted) {
-                    Modifier.border(2.dp, IptvColors.Accent, shape)
+                    Modifier.border(TvDimens.BorderWidth, IptvColors.Accent, shape)
                 } else {
                     Modifier
                 },
             )
-            .clickable(
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
+                enabled = true,
                 role = Role.Button,
                 onClick = onClick,
+                onLongClick = onLongClick,
             )
-            .padding(18.dp),
+            .padding(TvDimens.TilePadding),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.Start,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .background(IptvColors.Accent, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(
-                    text = channelInitials(channel.name),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = IptvColors.AccentOn,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(TvDimens.BadgeSize)
+                        .background(IptvColors.Accent, RoundedCornerShape(TvDimens.BadgeRadius)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = channelInitials(display.title),
+                        fontSize = TvDimens.BadgeFontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = IptvColors.AccentOn,
+                    )
+                }
+                if (isFavorite) {
+                    Text(
+                        text = "★",
+                        fontSize = TvDimens.FavoriteStarFontSize,
+                        color = if (highlighted) IptvColors.FocusText else IptvColors.Accent,
+                    )
+                }
             }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = channel.name,
-                    fontSize = 19.sp,
+                    text = display.title,
+                    fontSize = TvDimens.TileNameFontSize,
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (isCurrent) "▶ $sourceLabel" else sourceLabel,
-                    fontSize = 14.sp,
-                    color = contentColor.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(1.5.dp))
+                    Text(
+                        text = subtitle,
+                        fontSize = TvDimens.TileSourceFontSize,
+                        color = contentColor.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
+}
+
+private data class ChannelDisplay(
+    val title: String,
+    val source: String?,
+)
+
+private val trailingSourceRegex = Regex("""^(.*?)\s*\(([^()]*)\)\s*$""")
+
+private fun parseChannelDisplay(rawName: String): ChannelDisplay {
+    val trimmed = rawName.trim()
+    val match = trailingSourceRegex.matchEntire(trimmed)
+    if (match != null) {
+        val title = match.groupValues[1].trim()
+        val source = match.groupValues[2].trim()
+        if (title.isNotEmpty() && source.isNotEmpty()) {
+            return ChannelDisplay(title = title, source = source)
+        }
+    }
+    return ChannelDisplay(title = trimmed, source = null)
 }
 
 private fun channelInitials(name: String): String {
@@ -776,7 +908,7 @@ private fun channelInitials(name: String): String {
     return raw.uppercase(Locale.ROOT).ifEmpty { "TV" }
 }
 
-private fun channelSourceLabel(url: String): String {
-    val host = extractHost(url).removePrefix("www.")
-    return host.takeIf { it != "-" && it.isNotEmpty() } ?: "Stream"
-}
+private fun isOkKey(key: Key): Boolean =
+    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
+
+private const val OK_LONG_PRESS_MS = 550L
