@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,13 +23,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -36,6 +40,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +62,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 
 @Composable
 fun PlayerScreen(
     channel: Channel,
     channelNumber: Int,
     channelCount: Int,
+    storage: PlaylistStorage,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onBackToList: () -> Unit,
@@ -71,16 +78,42 @@ fun PlayerScreen(
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val controlsFocusRequester = remember { FocusRequester() }
+    val rootFocusRequester = remember { FocusRequester() }
 
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build()
     }
     var playerError by remember { mutableStateOf<PlayerErrorDetails?>(null) }
+    var videoScaleMode by remember { mutableStateOf(storage.getVideoScaleMode()) }
 
+    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsTick by remember { mutableIntStateOf(0) }
+
+    fun showControls() {
+        controlsVisible = true
+        controlsTick += 1
+    }
+
+    fun toggleControls() {
+        if (controlsVisible) {
+            controlsVisible = false
+        } else {
+            showControls()
+        }
+    }
+
+    fun keepControlsAlive() {
+        if (controlsVisible) {
+            controlsTick += 1
+        }
+    }
+
+    // Layar tetap menyala selama halaman pemutar aktif.
     DisposableEffect(view) {
+        val previousKeepScreenOn = view.keepScreenOn
         view.keepScreenOn = true
         onDispose {
-            view.keepScreenOn = false
+            view.keepScreenOn = previousKeepScreenOn
         }
     }
 
@@ -148,22 +181,45 @@ fun PlayerScreen(
         exoPlayer.playWhenReady = true
     }
 
-    LaunchedEffect(Unit) {
-        controlsFocusRequester.requestFocus()
+    // Overlay nama channel dan tombol hilang otomatis setelah 4 detik.
+    LaunchedEffect(controlsVisible, controlsTick) {
+        if (controlsVisible) {
+            delay(OVERLAY_AUTO_HIDE_MS)
+            controlsVisible = false
+        }
+    }
+
+    // Fokus diarahkan ke tombol saat overlay tampil, atau ke root saat overlay tersembunyi
+    // supaya tombol OK dan atas/bawah remote tetap tertangkap.
+    LaunchedEffect(controlsVisible) {
+        withFrameNanos { }
+        if (controlsVisible) {
+            controlsFocusRequester.requestFocus()
+        } else {
+            rootFocusRequester.requestFocus()
+        }
     }
 
     BackHandler {
-        onBackToList()
+        if (controlsVisible) {
+            controlsVisible = false
+        } else {
+            onBackToList()
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(rootFocusRequester)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount != 0) {
                     false
                 } else {
+                    if (controlsVisible) {
+                        keepControlsAlive()
+                    }
                     when (event.key) {
                         Key.DirectionUp -> {
                             onPrevious()
@@ -175,10 +231,22 @@ fun PlayerScreen(
                             true
                         }
 
+                        Key.DirectionCenter,
+                        Key.Enter,
+                        Key.NumPadEnter -> {
+                            if (!controlsVisible) {
+                                showControls()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+
                         else -> false
                     }
                 }
-            },
+            }
+            .focusable(),
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -186,40 +254,23 @@ fun PlayerScreen(
                 PlayerView(playerViewContext).apply {
                     setPlayer(exoPlayer)
                     setUseController(false)
-                    setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                    setResizeMode(videoScaleMode.resizeMode)
                     setShutterBackgroundColor(AndroidColor.BLACK)
                 }
             },
+            update = { playerView ->
+                playerView.setResizeMode(videoScaleMode.resizeMode)
+            },
         )
 
-        Column(
+        // Lapisan transparan: sekali ketuk untuk tampilkan/sembunyikan overlay.
+        Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xCC000000), Color(0x00000000)),
-                    ),
-                )
-                .padding(horizontal = 32.dp, vertical = 24.dp),
-        ) {
-            Text(
-                text = channel.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "${channel.category}  •  Channel $channelNumber dari $channelCount",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFE2E8F0),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+                .fillMaxSize()
+                .pointerInput(controlsVisible) {
+                    detectTapGestures(onTap = { toggleControls() })
+                },
+        )
 
         playerError?.let { error ->
             Column(
@@ -247,64 +298,114 @@ fun PlayerScreen(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0x00000000), Color(0xE6000000)),
-                    ),
-                )
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "Atas / Bawah: ganti channel",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFE2E8F0),
-            )
-            Spacer(Modifier.height(12.dp))
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
+        if (controlsVisible) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xCC000000), Color(0x00000000)),
+                        ),
+                    )
+                    .padding(horizontal = 32.dp, vertical = 24.dp),
             ) {
-                val compact = maxWidth < 480.dp
-                val canSwitchChannel = channelCount > 1
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${channel.category}  •  Channel $channelNumber dari $channelCount",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFE2E8F0),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
-                Row(
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0x00000000), Color(0xE6000000)),
+                        ),
+                    )
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Atas / Bawah: ganti channel • OK: tampilkan kontrol",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE2E8F0),
+                )
+                Spacer(Modifier.height(12.dp))
+                BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        if (compact) 8.dp else 16.dp,
-                        Alignment.CenterHorizontally,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    val controlModifier = if (compact) Modifier.weight(1f) else Modifier
+                    val compact = maxWidth < 640.dp
+                    val canSwitchChannel = channelCount > 1
 
-                    TvButton(
-                        text = if (compact) "‹" else "▲ Sebelumnya",
-                        onClick = onPrevious,
-                        enabled = canSwitchChannel,
-                        modifier = controlModifier,
-                        compact = compact,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (compact) 8.dp else 16.dp,
+                            Alignment.CenterHorizontally,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val controlModifier = if (compact) Modifier.weight(1f) else Modifier
 
-                    TvButton(
-                        text = if (compact) "Daftar" else "Daftar Channel",
-                        onClick = onBackToList,
-                        modifier = controlModifier.focusRequester(controlsFocusRequester),
-                        primary = true,
-                        compact = compact,
-                    )
+                        TvButton(
+                            text = if (compact) "‹" else "▲ Sebelumnya",
+                            onClick = {
+                                onPrevious()
+                                keepControlsAlive()
+                            },
+                            enabled = canSwitchChannel,
+                            modifier = controlModifier,
+                            compact = compact,
+                        )
 
-                    TvButton(
-                        text = if (compact) "›" else "Berikutnya ▼",
-                        onClick = onNext,
-                        enabled = canSwitchChannel,
-                        modifier = controlModifier,
-                        compact = compact,
-                    )
+                        TvButton(
+                            text = if (compact) "Daftar" else "Daftar Channel",
+                            onClick = onBackToList,
+                            modifier = controlModifier.focusRequester(controlsFocusRequester),
+                            primary = true,
+                            compact = compact,
+                        )
+
+                        TvButton(
+                            text = if (compact) "›" else "Berikutnya ▼",
+                            onClick = {
+                                onNext()
+                                keepControlsAlive()
+                            },
+                            enabled = canSwitchChannel,
+                            modifier = controlModifier,
+                            compact = compact,
+                        )
+
+                        TvButton(
+                            text = if (compact) videoScaleMode.label else "Ukuran: ${videoScaleMode.label}",
+                            onClick = {
+                                val nextMode = videoScaleMode.next()
+                                videoScaleMode = nextMode
+                                storage.saveVideoScaleMode(nextMode)
+                                Log.d("PlayerScreen", "Ukuran video: ${nextMode.label}")
+                                keepControlsAlive()
+                            },
+                            modifier = controlModifier,
+                            compact = compact,
+                        )
+                    }
                 }
             }
         }
@@ -341,3 +442,4 @@ private fun PlayerErrorRow(
 }
 
 private const val DEFAULT_PLAYER_USER_AGENT = "IptvPlayer/2.0"
+private const val OVERLAY_AUTO_HIDE_MS = 4_000L

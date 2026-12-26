@@ -10,15 +10,18 @@ Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 - Pemutaran fullscreen HLS, DASH, progressive (MP4/MP3), dan MPEG-TS dengan Media3 ExoPlayer; playback baru dimulai setelah channel dipilih.
 - Header `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix `|User-Agent=...|Referer=...` pada URL stream, lalu dikirim saat memutar.
 - Error pemutar ditampilkan di layar (nama kode error, penyebab, status HTTP, dan host saja tanpa URL lengkap).
-- Ganti channel saat memutar dengan tombol atas/bawah remote.
+- Pemutar fullscreen immersive (status bar & navigation bar tersembunyi), orientasi landscape, dan layar tetap menyala selama memutar.
+- Overlay nama channel dan tombol hilang otomatis setelah 4 detik; ketuk layar atau tekan OK remote untuk menampilkannya lagi.
+- Ganti channel saat memutar dengan tombol atas/bawah remote, bahkan saat overlay tersembunyi.
+- Tombol ukuran video `Fit`, `Zoom`, `Stretch` (default `Fit`); pilihan disimpan di perangkat.
 - Seluruh kontrol dapat digunakan dengan D-pad dengan fokus yang jelas, dan tetap bisa disentuh di HP.
 - Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dengan banner TV dan launcher HP (`LAUNCHER`).
 
 ## Kontrol
 
 - **Daftar channel:** atas/bawah untuk berpindah channel, OK untuk memutar, `Ubah URL` untuk mengganti playlist.
-- **Saat memutar:** atas/bawah untuk channel sebelumnya/berikutnya, kiri/kanan untuk berpindah fokus tombol, OK untuk memilih, Back untuk kembali ke daftar channel.
-- **Layar sentuh HP:** gunakan tombol `Sebelumnya`, `Daftar Channel`, dan `Berikutnya` di layar pemutar.
+- **Saat memutar:** atas/bawah untuk channel sebelumnya/berikutnya, kiri/kanan untuk berpindah fokus tombol, OK untuk memilih, Back untuk menutup overlay (tekan Back lagi saat overlay tersembunyi untuk kembali ke daftar channel).
+- **Layar sentuh HP:** ketuk layar untuk menampilkan/menyembunyikan overlay, lalu gunakan tombol `Sebelumnya`, `Daftar Channel`, `Berikutnya`, dan ukuran video (`Fit`/`Zoom`/`Stretch`).
 
 ## Spesifikasi teknis
 

@@ -197,6 +197,7 @@ fun IptvApp(storage: PlaylistStorage) {
                     channel = currentChannel,
                     channelNumber = currentIndex + 1,
                     channelCount = orderedChannels.size,
+                    storage = storage,
                     onPrevious = {
                         if (orderedChannels.size > 1) {
                             val previousIndex =

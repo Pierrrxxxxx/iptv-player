@@ -15,8 +15,17 @@ class PlaylistStorage(context: Context) {
         preferences.edit().putString(KEY_PLAYLIST_URL, url).apply()
     }
 
+    fun getVideoScaleMode(): VideoScaleMode = VideoScaleMode.fromName(
+        preferences.getString(KEY_VIDEO_SCALE_MODE, null),
+    )
+
+    fun saveVideoScaleMode(mode: VideoScaleMode) {
+        preferences.edit().putString(KEY_VIDEO_SCALE_MODE, mode.name).apply()
+    }
+
     private companion object {
         const val PREFERENCES_NAME = "iptv_player_settings"
         const val KEY_PLAYLIST_URL = "playlist_url"
+        const val KEY_VIDEO_SCALE_MODE = "video_scale_mode"
     }
 }
