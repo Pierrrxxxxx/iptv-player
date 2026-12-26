@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.iptvplayer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.0-alpha"
+        versionCode = 6
+        versionName = "0.3.1-alpha"
     }
 
     signingConfigs {
@@ -78,6 +78,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.tv:tv-material:1.0.1")

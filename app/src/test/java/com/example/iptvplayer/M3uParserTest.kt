@@ -134,4 +134,27 @@ class M3uParserTest {
         assertNull(plain.referer)
     }
 
+
+    @Test
+    fun parsesTvgLogoAndFallsBackToNullWhenMissing() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 tvg-logo="https://example.com/logo-a.png" group-title="TV",Channel A
+            https://example.com/a.m3u8
+            #EXTINF:-1 tvg-logo='https://example.com/logo-b.png' group-title="TV",Channel B
+            https://example.com/b.m3u8
+            #EXTINF:-1 tvg-logo= tvg-id="x" group-title="TV",Channel C
+            https://example.com/c.m3u8
+            #EXTINF:-1 group-title="TV",Channel D
+            https://example.com/d.m3u8
+            """.trimIndent(),
+        )
+
+        assertEquals(4, playlist.channelCount)
+        assertEquals("https://example.com/logo-a.png", playlist.channels[0].logoUrl)
+        assertEquals("https://example.com/logo-b.png", playlist.channels[1].logoUrl)
+        assertNull(playlist.channels[2].logoUrl)
+        assertNull(playlist.channels[3].logoUrl)
+    }
 }

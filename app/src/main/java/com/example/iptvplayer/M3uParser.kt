@@ -9,6 +9,7 @@ data class Channel(
     val category: String,
     val userAgent: String? = null,
     val referer: String? = null,
+    val logoUrl: String? = null,
 )
 
 data class ChannelGroup(
@@ -36,6 +37,10 @@ object M3uParser {
     )
     private val tvgNameRegex = Regex(
         """(?:^|\s)tvg-name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val tvgLogoRegex = Regex(
+        """(?:^|\s)tvg-logo\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))""",
         RegexOption.IGNORE_CASE,
     )
     private val userAgentAttrRegex = Regex(
@@ -68,6 +73,7 @@ object M3uParser {
         var pendingExtGroup: String? = null
         var pendingUserAgent: String? = null
         var pendingReferer: String? = null
+        var pendingLogoUrl: String? = null
 
         for (rawLine in content.removePrefix("\uFEFF").lineSequence()) {
             val line = rawLine.trim()
@@ -84,6 +90,7 @@ object M3uParser {
                     pendingGroup = extractAttribute(groupTitleRegex, attributes)
                     pendingUserAgent = extractAttribute(userAgentAttrRegex, attributes)
                     pendingReferer = extractAttribute(refererAttrRegex, attributes)
+                    pendingLogoUrl = extractAttribute(tvgLogoRegex, attributes)
                 }
 
                 line.startsWith("#EXTVLCOPT", ignoreCase = true) -> {
@@ -122,6 +129,7 @@ object M3uParser {
                                 category = category,
                                 userAgent = parsedUrl.userAgent ?: pendingUserAgent,
                                 referer = parsedUrl.referer ?: pendingReferer,
+                                logoUrl = pendingLogoUrl,
                             )
                         }
                     }
@@ -130,6 +138,7 @@ object M3uParser {
                     pendingExtGroup = null
                     pendingUserAgent = null
                     pendingReferer = null
+                    pendingLogoUrl = null
                 }
             }
         }

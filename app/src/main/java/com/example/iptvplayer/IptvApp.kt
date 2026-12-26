@@ -48,7 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -75,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.io.File
+import coil.compose.AsyncImage
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -712,6 +715,31 @@ private fun ChannelBrowserScreen(
     val channelIds = currentGroup.channels.map { it.id }
     val firstChannelFocusRequester = remember { FocusRequester() }
     val emptyFocusRequester = remember { FocusRequester() }
+    val settingsButtonFocusRequester = remember { FocusRequester() }
+    val settingsFirstItemFocusRequester = remember { FocusRequester() }
+    var settingsOpen by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun closeSettings(restoreFocus: Boolean) {
+        settingsOpen = false
+        if (restoreFocus) {
+            scope.launch {
+                withFrameNanos { }
+                settingsButtonFocusRequester.requestFocus()
+            }
+        }
+    }
+
+    BackHandler(enabled = settingsOpen) {
+        closeSettings(restoreFocus = true)
+    }
+
+    LaunchedEffect(settingsOpen) {
+        if (settingsOpen) {
+            withFrameNanos { }
+            settingsFirstItemFocusRequester.requestFocus()
+        }
+    }
 
     LaunchedEffect(activeCategory, channelIds, focusResetKey) {
         withFrameNanos { }
@@ -723,6 +751,7 @@ private fun ChannelBrowserScreen(
     }
 
     ScaledTvCanvas(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -760,31 +789,13 @@ private fun ChannelBrowserScreen(
                     }
                 }
                 Spacer(Modifier.height(TvDimens.CategoryGap))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(TvDimens.CategoryGap),
-                ) {
-                    TvButton(
-                        text = "Kelola Playlist",
-                        onClick = onManagePlaylists,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TvButton(
-                        text = "Kelola Kategori",
-                        onClick = onManageCategories,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TvButton(
-                        text = "Ubah URL",
-                        onClick = onEditUrl,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TvButton(
-                        text = "Cek update",
-                        onClick = onCheckUpdate,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                TvButton(
+                    text = "Pengaturan",
+                    onClick = { settingsOpen = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(settingsButtonFocusRequester),
+                )
             }
 
             Column(
@@ -890,7 +901,92 @@ private fun ChannelBrowserScreen(
                 }
             }
         }
+        if (settingsOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xB3000000))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { closeSettings(restoreFocus = true) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(300.dp)
+                        .clip(RoundedCornerShape(TvDimens.CardRadius))
+                        .background(IptvColors.Surface)
+                        .border(
+                            TvDimens.BorderWidth,
+                            IptvColors.Outline,
+                            RoundedCornerShape(TvDimens.CardRadius),
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                        .padding(TvDimens.CardPadding),
+                    verticalArrangement = Arrangement.spacedBy(TvDimens.CategoryGap),
+                ) {
+                    Text(
+                        text = "Pengaturan",
+                        fontSize = TvDimens.LabelFontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = IptvColors.TextPrimary,
+                        modifier = Modifier.padding(
+                            horizontal = TvDimens.CategoryPaddingH,
+                            vertical = 4.dp,
+                        ),
+                    )
+                    SettingsMenuItem(
+                        text = "Kelola Playlist",
+                        onClick = {
+                            closeSettings(restoreFocus = false)
+                            onManagePlaylists()
+                        },
+                        modifier = Modifier.focusRequester(settingsFirstItemFocusRequester),
+                    )
+                    SettingsMenuItem(
+                        text = "Kelola Kategori",
+                        onClick = {
+                            closeSettings(restoreFocus = false)
+                            onManageCategories()
+                        },
+                    )
+                    SettingsMenuItem(
+                        text = "Ubah URL",
+                        onClick = {
+                            closeSettings(restoreFocus = false)
+                            onEditUrl()
+                        },
+                    )
+                    SettingsMenuItem(
+                        text = "Cek update",
+                        onClick = {
+                            closeSettings(restoreFocus = false)
+                            onCheckUpdate()
+                        },
+                    )
+                }
+            }
+        }
+        }
     }
+}
+
+@Composable
+private fun SettingsMenuItem(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TvButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -967,6 +1063,8 @@ private fun ChannelTile(
     var okLongPressTriggered by remember { mutableStateOf(false) }
 
     val display = remember(channel.name) { parseChannelDisplay(channel.name) }
+    var logoFailed by remember(channel.logoUrl) { mutableStateOf(false) }
+    val logoUrl = channel.logoUrl?.takeIf { !logoFailed && it.isNotBlank() }
     val containerColor = if (highlighted) IptvColors.FocusBg else IptvColors.SurfaceHigh
     val contentColor = if (highlighted) IptvColors.FocusText else IptvColors.TextPrimary
     val subtitle = when {
@@ -1065,6 +1163,17 @@ private fun ChannelTile(
                         fontWeight = FontWeight.Bold,
                         color = IptvColors.AccentOn,
                     )
+                    if (logoUrl != null) {
+                        AsyncImage(
+                            model = logoUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            onError = { logoFailed = true },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(TvDimens.BadgeRadius)),
+                        )
+                    }
                 }
                 if (isFavorite) {
                     Text(

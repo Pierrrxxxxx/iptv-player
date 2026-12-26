@@ -33,13 +33,13 @@
 
 | Fitur | Keterangan |
 |---|---|
-| Playlist M3U/M3U8 | Input URL playlist, disimpan di `SharedPreferences` perangkat; parser membaca `group-title`, `#EXTGRP`, `tvg-name`, nama channel, dan URL stream. |
+| Playlist M3U/M3U8 | Input URL playlist, disimpan di `SharedPreferences` perangkat; parser membaca `group-title`, `#EXTGRP`, `tvg-name`, `tvg-logo`, nama channel, dan URL stream. |
 | Multi-playlist | Tambah, ganti nama, edit URL, hapus, dan pilih playlist aktif. Playlist lama otomatis dimigrasikan; favorit dan kategori tersembunyi disimpan per playlist. |
 | Kelola kategori | Sembunyikan/tampilkan kategori lewat layar `Kelola Kategori`; pengaturan disimpan per playlist. |
 | Header stream | `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix header pada URL stream, lalu dikirim saat memutar. |
 | Format video | HLS, DASH, progressive (MP4/MP3), dan MPEG-TS; redirect lintas protokol diizinkan. |
 | Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
-| Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dibuat otomatis. |
+| Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dipakai saat `tvg-logo` kosong/gagal; logo channel dimuat dengan Coil (Fit, cache memori + disk, decode sesuai ukuran kartu). |
 | Favorit lokal | Tahan **OK** remote atau tahan sentuh pada kartu; disimpan lokal, muncul di kategori `★ Favorit`, dan diurutkan paling atas di kategorinya. |
 | Pemutar immersive | Fullscreen landscape, status/navigation bar disembunyikan, layar tetap menyala selama memutar. |
 | Overlay auto-hide | Nama channel, resolusi video, dan tombol hilang setelah 4 detik; ketuk layar atau tekan OK untuk menampilkan lagi. |
@@ -48,12 +48,13 @@
 | Auto reconnect | Saat error jaringan/stream putus/buffering >10 detik: coba ulang dengan jeda 2, 4, 8 detik, maksimal 5 kali; langsung coba lagi saat koneksi kembali; live kembali ke posisi live. HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol **Coba lagi**. |
 | Error yang jelas | Overlay error menampilkan nama kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
 | Update dari app | Tombol `Cek update` membaca daftar GitHub Releases (termasuk pre-release), membandingkan versi, menampilkan dialog, mengunduh APK dengan progress, lalu membuka installer lewat FileProvider; Android 8+ meminta izin `REQUEST_INSTALL_PACKAGES`. |
+| Pengaturan | Satu tombol **Pengaturan** di sidebar membuka panel berisi Kelola Playlist, Kelola Kategori, Ubah URL, dan Cek update; Back menutup panel dan mengembalikan fokus ke tombol. |
 | Remote & sentuh | Semua tombol dan kartu memakai `Modifier.clickable` native; fokus remote terlihat jelas dan tetap bisa disentuh di HP. |
 | Launcher | Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dan launcher HP (`LAUNCHER`). |
 
 ## Cara install
 
-APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Rilis terbaru saat ini adalah **`v0.3.0-alpha`** (pre-release).
+APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Rilis terbaru saat ini adalah **`v0.3.1-alpha`** (pre-release).
 
 ### Android TV
 
