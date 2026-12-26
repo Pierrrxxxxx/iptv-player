@@ -1,22 +1,40 @@
 # IPTV Player
 
-Pemutar IPTV Android TV tahap 1: memutar satu URL HLS tes publik secara fullscreen.
+Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 
-## Spesifikasi
+## Fitur
 
-- Kotlin + Jetpack Compose for TV (`androidx.tv:tv-material`)
-- Media3 ExoPlayer dengan dukungan HLS
+- Input URL playlist M3U/M3U8 yang disimpan lokal di perangkat.
+- Parser M3U untuk mengambil nama channel, URL stream, dan kategori (`group-title` / `#EXTGRP`).
+- Daftar channel dikelompokkan per kategori.
+- Pemutaran HLS fullscreen dengan Media3 ExoPlayer; playback baru dimulai setelah channel dipilih.
+- Ganti channel saat memutar dengan tombol atas/bawah remote.
+- Seluruh kontrol dapat digunakan dengan D-pad dengan fokus yang jelas, dan tetap bisa disentuh di HP.
+- Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dengan banner TV dan launcher HP (`LAUNCHER`).
+
+## Kontrol
+
+- **Daftar channel:** atas/bawah untuk berpindah channel, OK untuk memutar, `Ubah URL` untuk mengganti playlist.
+- **Saat memutar:** atas/bawah untuk channel sebelumnya/berikutnya, kiri/kanan untuk berpindah fokus tombol, OK untuk memilih, Back untuk kembali ke daftar channel.
+- **Layar sentuh HP:** gunakan tombol `Sebelumnya`, `Daftar Channel`, dan `Berikutnya` di layar pemutar.
+
+## Spesifikasi teknis
+
+- Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Media3 ExoPlayer + HLS
 - `minSdk 24`, `targetSdk 35`
-- Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dengan banner TV dan launcher HP (`LAUNCHER`)
 - `usesCleartextTraffic` aktif
-- Hanya memutar satu stream HLS tes publik, tanpa kontrol atau fitur tambahan
+- URL playlist disimpan di `SharedPreferences` perangkat dan tidak pernah ditulis ke repo
 
-## Build
+## Build dan signing
 
-APK debug dibangun otomatis oleh GitHub Actions (`.github/workflows/build-debug.yml`) pada setiap push ke `main`, pull request, atau trigger manual. Workflow mengunggah `app-debug.apk` sebagai artifact `iptv-player-debug-apk`.
+Workflow `.github/workflows/build-debug.yml` menjalankan unit test parser, membangun APK debug, dan mengunggah `app-debug.apk` sebagai artifact `iptv-player-debug-apk` pada push ke `main`, pull request, atau trigger manual.
 
-Build lokal (opsional):
+APK debug di CI ditandatangani dengan keystore yang sama di setiap build. Keystore dan kredensialnya hanya disimpan di GitHub Secrets:
 
-```bash
-./gradlew assembleDebug
-```
+- `DEBUG_KEYSTORE_BASE64` — file keystore PKCS12 yang di-encode base64
+- `DEBUG_KEYSTORE_PASSWORD` — password keystore sekaligus key
+- `DEBUG_KEY_ALIAS` — alias key
+
+Tidak ada keystore, password, atau secret yang disimpan di repo. Build lokal tanpa environment variable tersebut akan memakai debug keystore default mesin lokal.
+
+Catatan: APK dari build sebelum signing CI ini memakai key sementara yang berbeda, jadi perlu di-uninstall sekali sebelum memasang APK baru. Setelah itu APK dari CI bisa memperbarui versi sebelumnya.

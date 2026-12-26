@@ -1,61 +1,33 @@
 package com.example.iptvplayer
 
-import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
 class MainActivity : ComponentActivity() {
-
-    private lateinit var player: ExoPlayer
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         configureFullscreen()
-        player = createPlayer()
+        val storage = PlaylistStorage(applicationContext)
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                PlayerScreen(exoPlayer = player)
+            IptvTheme {
+                IptvApp(storage = storage)
             }
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        player.playWhenReady = true
-    }
-
-    override fun onStop() {
-        super.onStop()
-        player.playWhenReady = false
-    }
-
-    override fun onDestroy() {
-        player.release()
-        super.onDestroy()
-    }
-
     private fun configureFullscreen() {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -71,33 +43,37 @@ class MainActivity : ComponentActivity() {
             window.attributes = attributes
         }
     }
-
-    private fun createPlayer(): ExoPlayer =
-        ExoPlayer.Builder(this).build().apply {
-            setMediaItem(MediaItem.fromUri(TEST_STREAM_URL))
-            prepare()
-            playWhenReady = true
-        }
-
-    private companion object {
-        // Public HLS test stream (Big Buck Bunny, Mux test streams).
-        const val TEST_STREAM_URL = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-    }
 }
 
+private val IptvColorScheme = darkColorScheme(
+    primary = Color(0xFF60A5FA),
+    onPrimary = Color(0xFF06111F),
+    primaryContainer = Color(0xFF1D4ED8),
+    onPrimaryContainer = Color(0xFFDBEAFE),
+    secondary = Color(0xFF93C5FD),
+    onSecondary = Color(0xFF0B1220),
+    secondaryContainer = Color(0xFF1E3A8A),
+    onSecondaryContainer = Color(0xFFDBEAFE),
+    tertiary = Color(0xFF5EEAD4),
+    onTertiary = Color(0xFF042F2E),
+    background = Color(0xFF070B14),
+    onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF0B1220),
+    onSurface = Color(0xFFF8FAFC),
+    surfaceVariant = Color(0xFF162033),
+    onSurfaceVariant = Color(0xFFCBD5E1),
+    inverseSurface = Color(0xFFE2E8F0),
+    inverseOnSurface = Color(0xFF0F172A),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
+    border = Color(0xFF93C5FD),
+    borderVariant = Color(0xFF334155),
+)
+
 @Composable
-private fun PlayerScreen(exoPlayer: ExoPlayer) {
-    AndroidView(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        factory = { context ->
-            PlayerView(context).apply {
-                setPlayer(exoPlayer)
-                setUseController(false)
-                setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                setShutterBackgroundColor(AndroidColor.BLACK)
-            }
-        },
+fun IptvTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = IptvColorScheme,
+        content = content,
     )
 }
