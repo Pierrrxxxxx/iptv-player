@@ -144,7 +144,7 @@ class M3uParserTest {
             https://example.com/a.m3u8
             #EXTINF:-1 tvg-logo='https://example.com/logo-b.png' group-title="TV",Channel B
             https://example.com/b.m3u8
-            #EXTINF:-1 tvg-logo= tvg-id="x" group-title="TV",Channel C
+            #EXTINF:-1 tvg-logo="" tvg-id="x" group-title="TV",Channel C
             https://example.com/c.m3u8
             #EXTINF:-1 group-title="TV",Channel D
             https://example.com/d.m3u8
