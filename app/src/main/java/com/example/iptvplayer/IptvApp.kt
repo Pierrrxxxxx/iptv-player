@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -123,6 +124,13 @@ fun IptvApp(storage: PlaylistStorage) {
     var formFocusField by remember { mutableStateOf(PlaylistFormField.Name) }
     var formError by remember { mutableStateOf<String?>(null) }
     var formReturnScreen by remember { mutableStateOf(AppScreen.Playlists) }
+
+    val context = LocalContext.current
+    val appVersion = remember(context) { currentAppVersion(context) }
+    var focusResetKey by remember { mutableStateOf(0) }
+    var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Hidden) }
+    var updateCheckJob by remember { mutableStateOf<Job?>(null) }
+    var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
 
     fun loadPlaylist(source: PlaylistSource?) {
         if (source == null) {
@@ -313,6 +321,75 @@ fun IptvApp(storage: PlaylistStorage) {
         }
     }
 
+    fun startUpdateCheck() {
+        updateCheckJob?.cancel()
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        updateState = UpdateUiState.Checking
+        updateCheckJob = scope.launch {
+            try {
+                val latest = AppUpdateChecker.fetchLatestRelease()
+                    ?: throw AppUpdateException("Belum ada rilis dengan APK di GitHub.")
+                updateState = if (isRemoteVersionNewer(appVersion, latest.version)) {
+                    UpdateUiState.Available(latest)
+                } else {
+                    UpdateUiState.UpToDate(appVersion, latest.tagName)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateState = UpdateUiState.Error(e.message ?: "Gagal memeriksa update.")
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        updateCheckJob?.cancel()
+        updateCheckJob = null
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        updateState = UpdateUiState.Hidden
+        focusResetKey += 1
+    }
+
+    fun startUpdateDownload(release: AppRelease) {
+        if (updateDownloadJob?.isActive == true) return
+        updateState = UpdateUiState.Downloading(release, null)
+        updateDownloadJob = scope.launch {
+            try {
+                val file = AppUpdateChecker.downloadApk(context, release) { progress ->
+                    val current = updateState
+                    if (current is UpdateUiState.Downloading && current.release.version == release.version) {
+                        updateState = UpdateUiState.Downloading(release, progress)
+                    }
+                }
+                if (AppUpdateChecker.needsInstallPermission(context)) {
+                    updateState = UpdateUiState.NeedsPermission(release, file)
+                } else if (AppUpdateChecker.openInstaller(context, file)) {
+                    updateState = UpdateUiState.Hidden
+                    focusResetKey += 1
+                } else {
+                    updateState = UpdateUiState.Error("Tidak dapat membuka installer APK.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateState = UpdateUiState.Error(e.message ?: "Gagal mengunduh update.")
+            }
+        }
+    }
+
+    fun handleInstallAgain(release: AppRelease, file: File) {
+        if (AppUpdateChecker.needsInstallPermission(context)) {
+            AppUpdateChecker.openInstallPermissionSettings(context)
+        } else if (AppUpdateChecker.openInstaller(context, file)) {
+            updateState = UpdateUiState.Hidden
+            focusResetKey += 1
+        } else {
+            updateState = UpdateUiState.Error("Tidak dapat membuka installer APK.")
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (initialActive != null) {
             loadPlaylist(initialActive)
@@ -337,7 +414,12 @@ fun IptvApp(storage: PlaylistStorage) {
         screen = AppScreen.Browser
     }
 
-    when (screen) {
+    BackHandler(enabled = updateState !is UpdateUiState.Hidden) {
+        dismissUpdate()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (screen) {
         AppScreen.Setup -> PlaylistFormScreen(
             title = formTitle,
             name = formName,
@@ -347,6 +429,8 @@ fun IptvApp(storage: PlaylistStorage) {
             errorMessage = formError,
             canCancel = playlists.isNotEmpty(),
             submitLabel = if (editingPlaylistId == null) "Tambah & Simpan" else "Simpan",
+            focusResetKey = focusResetKey,
+            onCheckUpdate = { startUpdateCheck() },
             onNameChange = {
                 formName = it
                 if (formError != null) formError = null
@@ -423,6 +507,8 @@ fun IptvApp(storage: PlaylistStorage) {
                     selectedCategoryName = selectedCategoryName,
                     favoriteKeys = favoriteKeys,
                     hiddenCategories = hiddenCategories,
+                    focusResetKey = focusResetKey,
+                    onCheckUpdate = { startUpdateCheck() },
                     onSelectCategory = { selectedCategoryName = it },
                     onChannelClick = { channel ->
                         Log.d(
@@ -497,6 +583,17 @@ fun IptvApp(storage: PlaylistStorage) {
                 )
             }
         }
+        }
+
+        UpdateDialogOverlay(
+            state = updateState,
+            currentVersion = appVersion,
+            onDismiss = { dismissUpdate() },
+            onRetryCheck = { startUpdateCheck() },
+            onDownload = { release -> startUpdateDownload(release) },
+            onOpenPermissionSettings = { AppUpdateChecker.openInstallPermissionSettings(context) },
+            onInstallAgain = { release, file -> handleInstallAgain(release, file) },
+        )
     }
 }
 
@@ -580,6 +677,8 @@ private fun ChannelBrowserScreen(
     selectedCategoryName: String?,
     favoriteKeys: Set<String>,
     hiddenCategories: Set<String>,
+    focusResetKey: Int,
+    onCheckUpdate: () -> Unit,
     onSelectCategory: (String) -> Unit,
     onChannelClick: (Channel) -> Unit,
     onToggleFavorite: (Channel) -> Unit,
@@ -614,7 +713,7 @@ private fun ChannelBrowserScreen(
     val firstChannelFocusRequester = remember { FocusRequester() }
     val emptyFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(activeCategory, channelIds) {
+    LaunchedEffect(activeCategory, channelIds, focusResetKey) {
         withFrameNanos { }
         if (currentGroup.channels.isNotEmpty()) {
             firstChannelFocusRequester.requestFocus()
@@ -678,6 +777,11 @@ private fun ChannelBrowserScreen(
                     TvButton(
                         text = "Ubah URL",
                         onClick = onEditUrl,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TvButton(
+                        text = "Cek update",
+                        onClick = onCheckUpdate,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

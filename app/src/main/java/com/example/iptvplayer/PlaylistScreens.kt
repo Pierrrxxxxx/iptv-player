@@ -65,6 +65,8 @@ internal fun PlaylistFormScreen(
     errorMessage: String?,
     canCancel: Boolean,
     submitLabel: String,
+    focusResetKey: Int,
+    onCheckUpdate: () -> Unit,
     onNameChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -85,7 +87,7 @@ internal fun PlaylistFormScreen(
         onSubmit()
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(focusResetKey) {
         withFrameNanos { }
         view.context.findActivity()?.enableImmersiveMode()
         if (focusField == PlaylistFormField.Name) {
@@ -185,6 +187,11 @@ internal fun PlaylistFormScreen(
                                 enabled = !isLoading,
                             )
                         }
+                        TvButton(
+                            text = "Cek update",
+                            onClick = { if (!isLoading) onCheckUpdate() },
+                            enabled = !isLoading,
+                        )
                     }
                 }
                 Spacer(Modifier.height(15.dp))

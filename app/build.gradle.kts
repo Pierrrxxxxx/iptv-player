@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.iptvplayer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.0-alpha"
+        versionCode = 5
+        versionName = "0.3.0-alpha"
     }
 
     signingConfigs {

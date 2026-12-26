@@ -34,6 +34,8 @@
 | Fitur | Keterangan |
 |---|---|
 | Playlist M3U/M3U8 | Input URL playlist, disimpan di `SharedPreferences` perangkat; parser membaca `group-title`, `#EXTGRP`, `tvg-name`, nama channel, dan URL stream. |
+| Multi-playlist | Tambah, ganti nama, edit URL, hapus, dan pilih playlist aktif. Playlist lama otomatis dimigrasikan; favorit dan kategori tersembunyi disimpan per playlist. |
+| Kelola kategori | Sembunyikan/tampilkan kategori lewat layar `Kelola Kategori`; pengaturan disimpan per playlist. |
 | Header stream | `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix header pada URL stream, lalu dikirim saat memutar. |
 | Format video | HLS, DASH, progressive (MP4/MP3), dan MPEG-TS; redirect lintas protokol diizinkan. |
 | Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
@@ -45,12 +47,13 @@
 | Ukuran video | Tombol `Fit`, `Zoom`, `Stretch` (default `Fit`), pilihan disimpan di perangkat. |
 | Auto reconnect | Saat error jaringan/stream putus/buffering >10 detik: coba ulang dengan jeda 2, 4, 8 detik, maksimal 5 kali; langsung coba lagi saat koneksi kembali; live kembali ke posisi live. HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol **Coba lagi**. |
 | Error yang jelas | Overlay error menampilkan nama kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
+| Update dari app | Tombol `Cek update` membaca daftar GitHub Releases (termasuk pre-release), membandingkan versi, menampilkan dialog, mengunduh APK dengan progress, lalu membuka installer lewat FileProvider; Android 8+ meminta izin `REQUEST_INSTALL_PACKAGES`. |
 | Remote & sentuh | Semua tombol dan kartu memakai `Modifier.clickable` native; fokus remote terlihat jelas dan tetap bisa disentuh di HP. |
 | Launcher | Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dan launcher HP (`LAUNCHER`). |
 
 ## Cara install
 
-APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Rilis terbaru saat ini adalah **`v0.2.0-alpha`** (pre-release).
+APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Rilis terbaru saat ini adalah **`v0.3.0-alpha`** (pre-release).
 
 ### Android TV
 
