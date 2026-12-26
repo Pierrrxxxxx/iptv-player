@@ -5,13 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -95,12 +96,13 @@ internal object TvDimens {
 }
 
 internal const val FAVORITES_CATEGORY = "★ Favorit"
-private const val TV_CANVAS_WIDTH_DP = 960f
-private const val TV_CANVAS_HEIGHT_DP = 540f
 
 /**
- * Kanvas desain TV 960x540dp. Di layar yang lebih pendek (atau rasio berbeda),
- * seluruh isi kanvas diskalakan proporsional dan diletakkan di tengah layar.
+ * Root kanvas desain TV 960x540dp.
+ *
+ * LocalDensity di-override dengan density = min(lebarPx / 960, tinggiPx / 540),
+ * sedangkan fontScale tetap mengikuti sistem. Layout di dalamnya memakai fillMaxSize,
+ * sidebar lebar tetap, dan sisa lebar dipakai grid 4 kolom.
  */
 @Composable
 internal fun ScaledTvCanvas(
@@ -108,36 +110,32 @@ internal fun ScaledTvCanvas(
     backgroundColor: Color? = IptvColors.Background,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val systemDensity = LocalDensity.current
     val baseModifier = if (backgroundColor != null) {
         modifier.fillMaxSize().background(backgroundColor)
     } else {
         modifier.fillMaxSize()
     }
 
-    BoxWithConstraints(
-        modifier = baseModifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        val scale = minOf(
-            maxWidth.value / TV_CANVAS_WIDTH_DP,
-            maxHeight.value / TV_CANVAS_HEIGHT_DP,
+    BoxWithConstraints(modifier = baseModifier) {
+        val targetDensity = minOf(
+            constraints.maxWidth / TV_CANVAS_WIDTH_DP,
+            constraints.maxHeight / TV_CANVAS_HEIGHT_DP,
         )
-        Box(
-            modifier = Modifier.requiredSize(
-                (TV_CANVAS_WIDTH_DP * scale).dp,
-                (TV_CANVAS_HEIGHT_DP * scale).dp,
-            ),
-        ) {
+        val tvDensity = Density(
+            density = targetDensity,
+            fontScale = systemDensity.fontScale,
+        )
+        CompositionLocalProvider(LocalDensity provides tvDensity) {
             Box(
                 modifier = Modifier
-                    .requiredSize(TV_CANVAS_WIDTH_DP.dp, TV_CANVAS_HEIGHT_DP.dp)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin(0f, 0f)
-                    },
+                    .fillMaxSize()
+                    .safeDrawingPadding(),
                 content = content,
             )
         }
     }
 }
+
+private const val TV_CANVAS_WIDTH_DP = 960f
+private const val TV_CANVAS_HEIGHT_DP = 540f
