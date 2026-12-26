@@ -1,51 +1,142 @@
 # IPTV Player
 
-Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
+**Pemutar IPTV native yang ringan untuk Android TV dan HP — APK rilisnya cuma sekitar 2 MB.**
+
+<p align="center">
+  <a href="https://github.com/Pierrrxxxxx/iptv-player/releases">
+    <img src="https://img.shields.io/github/v/release/Pierrrxxxxx/iptv-player?include_prereleases&label=rilis&color=60A5FA" alt="Rilis terbaru">
+  </a>
+  <a href="https://github.com/Pierrrxxxxx/iptv-player/actions/workflows/build-debug.yml">
+    <img src="https://github.com/Pierrrxxxxx/iptv-player/actions/workflows/build-debug.yml/badge.svg?branch=main" alt="Status build">
+  </a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/lisensi-MIT-yellow.svg" alt="Lisensi MIT">
+  </a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-daftar-channel.png" alt="Tampilan Daftar Channel IPTV Player" width="100%">
+</p>
+
+<p align="center"><em>Tampilan Daftar Channel di kanvas TV 960×540dp: sidebar kategori, grid 4 kolom, dan fokus tile yang jelas.</em></p>
+
+## Kenapa ringan?
+
+- **APK release ±2 MB** — `app-release.apk` rilis `v0.2.0-alpha` berukuran 2,03 MB.
+- **Native Kotlin + Jetpack Compose for TV**, tanpa WebView dan tanpa SDK iklan/analytics.
+- **Codec bawaan Android lewat Media3 ExoPlayer**, tanpa library FFmpeg/native besar.
+- **R8 minify + resource shrinking** aktif di build release.
+- **Playlist tidak dibundel**: APK hanya menyimpan URL playlist yang kamu masukkan sendiri di perangkat.
 
 ## Fitur
 
-- Input URL playlist M3U/M3U8 yang disimpan lokal di perangkat.
-- Parser M3U untuk mengambil nama channel, URL stream, dan kategori (`group-title` / `#EXTGRP`).
-- Daftar channel dikelompokkan per kategori dengan grid 4 kolom; kanvas UI mengikuti TV 960x540dp dan diskalakan proporsional di layar lebih pendek.
-- Favorit channel (tahan OK remote atau tahan sentuh) disimpan lokal, tampil di kategori `★ Favorit`, dan muncul paling atas di kategorinya.
-- Judul dan subjudul kartu channel diambil dari nama M3U: `RCTI (Vision+)` menjadi judul `RCTI` dan subjudul `Vision+`.
-- Pemutaran fullscreen HLS, DASH, progressive (MP4/MP3), dan MPEG-TS dengan Media3 ExoPlayer; playback baru dimulai setelah channel dipilih.
-- Header `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix `|User-Agent=...|Referer=...` pada URL stream, lalu dikirim saat memutar.
-- Error pemutar ditampilkan di layar (nama kode error, penyebab, status HTTP, dan host saja tanpa URL lengkap) dengan tombol `Coba lagi`.
-- Overlay pemutar menampilkan resolusi video yang sedang diputar (contoh `1920x1080 · FHD`) dan ikut berubah saat kualitas stream berubah.
-- Auto reconnect saat error jaringan/stream putus/buffering >10 detik dengan jeda 2, 4, 8 detik (maksimal 5 kali), langsung mencoba lagi saat koneksi kembali, dan otomatis kembali ke posisi live untuk stream live. HTTP 401/403/404 tidak di-retry otomatis.
-- Pemutar fullscreen immersive (status bar & navigation bar tersembunyi), orientasi landscape, dan layar tetap menyala selama memutar.
-- Overlay nama channel dan tombol hilang otomatis setelah 4 detik; ketuk layar atau tekan OK remote untuk menampilkannya lagi.
-- Ganti channel saat memutar dengan tombol atas/bawah remote, bahkan saat overlay tersembunyi.
-- Tombol ukuran video `Fit`, `Zoom`, `Stretch` (default `Fit`); pilihan disimpan di perangkat.
-- Seluruh kontrol dapat digunakan dengan D-pad dengan fokus yang jelas, dan tetap bisa disentuh di HP.
-- Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dengan banner TV dan launcher HP (`LAUNCHER`).
+| Fitur | Keterangan |
+|---|---|
+| Playlist M3U/M3U8 | Input URL playlist, disimpan di `SharedPreferences` perangkat; parser membaca `group-title`, `#EXTGRP`, `tvg-name`, nama channel, dan URL stream. |
+| Header stream | `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix header pada URL stream, lalu dikirim saat memutar. |
+| Format video | HLS, DASH, progressive (MP4/MP3), dan MPEG-TS; redirect lintas protokol diizinkan. |
+| Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
+| Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dibuat otomatis. |
+| Favorit lokal | Tahan **OK** remote atau tahan sentuh pada kartu; disimpan lokal, muncul di kategori `★ Favorit`, dan diurutkan paling atas di kategorinya. |
+| Pemutar immersive | Fullscreen landscape, status/navigation bar disembunyikan, layar tetap menyala selama memutar. |
+| Overlay auto-hide | Nama channel, resolusi video, dan tombol hilang setelah 4 detik; ketuk layar atau tekan OK untuk menampilkan lagi. |
+| Resolusi video | Ditampilkan di overlay, contoh `1920x1080 · FHD`, dan ikut berubah saat kualitas stream berubah. |
+| Ukuran video | Tombol `Fit`, `Zoom`, `Stretch` (default `Fit`), pilihan disimpan di perangkat. |
+| Auto reconnect | Saat error jaringan/stream putus/buffering >10 detik: coba ulang dengan jeda 2, 4, 8 detik, maksimal 5 kali; langsung coba lagi saat koneksi kembali; live kembali ke posisi live. HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol **Coba lagi**. |
+| Error yang jelas | Overlay error menampilkan nama kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
+| Remote & sentuh | Semua tombol dan kartu memakai `Modifier.clickable` native; fokus remote terlihat jelas dan tetap bisa disentuh di HP. |
+| Launcher | Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dan launcher HP (`LAUNCHER`). |
 
-## Kontrol
+## Cara install
 
-- **Daftar channel:** atas/bawah untuk berpindah channel, OK untuk memutar, `Ubah URL` untuk mengganti playlist.
-- **Saat memutar:** atas/bawah untuk channel sebelumnya/berikutnya, kiri/kanan untuk berpindah fokus tombol, OK untuk memilih, Back untuk menutup overlay (tekan Back lagi saat overlay tersembunyi untuk kembali ke daftar channel).
-- **Layar sentuh HP:** ketuk layar untuk menampilkan/menyembunyikan overlay, lalu gunakan tombol `Sebelumnya`, `Daftar Channel`, `Berikutnya`, dan ukuran video (`Fit`/`Zoom`/`Stretch`).
+APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Rilis terbaru saat ini adalah **`v0.2.0-alpha`** (pre-release).
 
-## Spesifikasi teknis
+### Android TV
 
-- Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Media3 ExoPlayer + HLS + DASH + extractor progressive/MPEG-TS
-- `minSdk 24`, `targetSdk 35`
-- `usesCleartextTraffic` aktif
-- URL playlist disimpan di `SharedPreferences` perangkat dan tidak pernah ditulis ke repo
+1. Unduh `app-release.apk` dari halaman Releases (bisa lewat browser TV, aplikasi Downloader, atau salin lewat USB/jaringan).
+2. Aktifkan izin **Install unknown apps** untuk aplikasi yang dipakai membuka APK.
+3. Buka APK dan pilih **Install**.
+4. Jalankan **IPTV Player** dari launcher Android TV; aplikasi muncul dengan banner TV.
 
-## Build dan signing
+### HP Android
 
-Workflow `.github/workflows/build-debug.yml` menjalankan unit test, membangun APK debug, dan mengunggah `app-debug.apk` sebagai artifact `iptv-player-debug-apk` pada push ke `main`, pull request, atau trigger manual.
+1. Unduh `app-release.apk` dari halaman Releases.
+2. Izinkan **Install unknown apps** untuk browser/file manager saat diminta.
+3. Buka APK, install, lalu buka **IPTV Player**.
+4. Aplikasi berjalan landscape; semua kontrol bisa disentuh dan juga mendukung D-pad.
 
-Push tag `v*` (contoh `v0.2.0-alpha`) menjalankan job release: membangun APK release bertanda tangan dengan R8/minify + shrink resources dan membuat GitHub Release dengan APK terlampir. Tag yang mengandung `alpha` atau `beta` otomatis ditandai sebagai pre-release. APK release juga diunggah sebagai artifact `iptv-player-release-apk`.
+> Butuh **Android 7.0+ (API 24)**. Kalau sebelumnya pernah memasang APK dari build lama dengan kunci signing berbeda, uninstall dulu sebelum memasang APK dari CI.
 
-APK debug dan release di CI ditandatangani dengan keystore yang sama di setiap build. Keystore dan kredensialnya hanya disimpan di GitHub Secrets:
+## Cara pakai
 
-- `DEBUG_KEYSTORE_BASE64` — file keystore PKCS12 yang di-encode base64
-- `DEBUG_KEYSTORE_PASSWORD` — password keystore sekaligus key
-- `DEBUG_KEY_ALIAS` — alias key
+1. Buka aplikasi, masukkan URL playlist M3U/M3U8, lalu tekan **Simpan & Muat**.
+2. Pilih kategori di sidebar, pilih channel, dan tekan **OK** atau sentuh kartunya untuk memutar.
+3. Untuk mengganti playlist, tekan **Ubah URL** di sidebar.
 
-Tidak ada keystore, password, atau secret yang disimpan di repo. Build lokal tanpa environment variable tersebut akan memakai debug keystore default mesin lokal.
+### Tombol remote
 
-Catatan: APK dari build sebelum signing CI ini memakai key sementara yang berbeda, jadi perlu di-uninstall sekali sebelum memasang APK baru. Setelah itu APK dari CI bisa memperbarui versi sebelumnya.
+| Layar | Tombol | Aksi |
+|---|---|---|
+| Daftar channel | Atas / Bawah / Kiri / Kanan | Pindah fokus kategori atau kartu channel |
+| Daftar channel | OK | Putar channel yang difokuskan |
+| Daftar channel | Tahan OK | Tambah/hapus channel dari Favorit |
+| Daftar channel | Back | Keluar aplikasi |
+| Saat memutar | Atas / Bawah | Channel sebelumnya / berikutnya, tetap jalan walau overlay tersembunyi |
+| Saat memutar | OK | Tampilkan overlay saat tersembunyi; pilih tombol saat overlay tampil |
+| Saat memutar | Kiri / Kanan | Pindah fokus antar tombol overlay |
+| Saat memutar | Back | Tutup overlay; tekan lagi saat overlay tersembunyi untuk kembali ke daftar channel |
+| Layar sentuh | Ketuk layar | Tampilkan / sembunyikan overlay |
+| Layar sentuh | Tahan kartu channel | Tambah/hapus Favorit |
+| Overlay pemutar | Sebelumnya / Daftar Channel / Berikutnya / Ukuran | Ganti channel, kembali ke daftar, atau putar ukuran video `Fit → Zoom → Stretch` |
+
+## Teknologi
+
+- **Bahasa:** Kotlin 2.0.21
+- **UI:** Jetpack Compose for TV (`androidx.tv:tv-material` 1.0.1, Compose BOM 2024.12.01)
+- **Pemutar:** Media3 ExoPlayer 1.5.1 + HLS + DASH + extractor progressive/MPEG-TS
+- **Lainnya:** Kotlin Coroutines, `SharedPreferences` untuk playlist/favorit/ukuran video
+- **Android:** `minSdk 24` (Android 7.0), `targetSdk 35`, `usesCleartextTraffic` aktif
+- **Build:** Gradle 8.9, Android Gradle Plugin 8.7.3, JDK 17, R8 + resource shrinking untuk release
+
+## Build lewat GitHub Actions
+
+Workflow ada di [`.github/workflows/build-debug.yml`](.github/workflows/build-debug.yml):
+
+| Trigger | Job | Hasil |
+|---|---|---|
+| Push ke `main`, pull request, atau manual | `build-debug` | Menjalankan unit test, membangun `app-debug.apk`, upload artifact `iptv-player-debug-apk` |
+| Push tag `v*` | `build-release` | Menjalankan unit test, membangun release R8 bertanda tangan, upload artifact `iptv-player-release-apk`, lalu membuat **GitHub Release** dengan `app-release.apk` terlampir |
+
+- Tag yang mengandung `alpha` atau `beta` otomatis ditandai **pre-release**.
+- Signing memakai keystore yang sama untuk debug dan release; kredensial hanya disimpan di GitHub Secrets: `DEBUG_KEYSTORE_BASE64`, `DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`.
+- Tidak ada keystore, password, atau secret yang disimpan di repo.
+
+Contoh build lokal (butuh JDK 17 dan Android SDK):
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleRelease
+```
+
+Untuk release bertanda tangan di lokal, set environment variable `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD`, dan `DEBUG_KEY_ALIAS`; tanpa itu build lokal memakai debug keystore mesin setempat.
+
+## Roadmap
+
+| Rencana | Status |
+|---|---|
+| Pencarian channel | Belum |
+| EPG / TV guide dari `url-tvg` | Belum |
+| Dukungan DRM (Widevine/ClearKey) | Belum |
+| Picture-in-Picture | Belum |
+| Kunci orang tua / PIN | Belum |
+| Sinkronisasi favorit antar perangkat | Belum |
+| Tema terang / kustom warna | Belum |
+
+## Disclaimer
+
+Aplikasi ini **hanya pemutar (player) IPTV**. Aplikasi ini **tidak menyediakan, meng-host, menjual, atau membundel channel, playlist, atau stream apa pun**. Pengguna memasukkan URL playlist sendiri dan bertanggung jawab penuh atas legalitas serta hak penggunaan konten yang diputar.
+
+## Lisensi
+
+[MIT License](LICENSE) © 2026 [Pierrrxxxxx](https://github.com/Pierrrxxxxx)
