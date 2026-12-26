@@ -21,7 +21,16 @@ internal fun buildPlayerErrorDetails(
     causes: List<Throwable>,
     url: String,
 ): PlayerErrorDetails {
-    val invalidResponse = causes.firstNotNullOfOrNull {
+    val flattenedCauses = mutableListOf<Throwable>()
+    for (throwable in causes) {
+        var current: Throwable? = throwable
+        while (current != null && flattenedCauses.none { it === current }) {
+            flattenedCauses += current
+            current = current.cause
+        }
+    }
+
+    val invalidResponse = flattenedCauses.firstNotNullOfOrNull {
         it as? HttpDataSource.InvalidResponseCodeException
     }
     val httpStatus = invalidResponse?.responseCode
@@ -37,7 +46,7 @@ internal fun buildPlayerErrorDetails(
             }
         }
     } else {
-        val rootCause = causes.lastOrNull()
+        val rootCause = flattenedCauses.lastOrNull()
         if (rootCause == null) {
             "Tidak diketahui"
         } else {

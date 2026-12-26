@@ -49,7 +49,10 @@ object M3uParser {
 
     private val pipeUserAgentKeys = setOf("user-agent", "http-user-agent")
     private val pipeRefererKeys = setOf("referer", "referrer", "http-referer", "http-referrer")
-    private val pipeHeaderKeys = pipeUserAgentKeys + pipeRefererKeys
+    private val pipeHeaderBoundaryRegex = Regex(
+        """&(?=(?:http-)?(?:user-agent|refer(?:er|rer))\s*=)""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /**
      * Parses M3U / M3U8 playlist text into channels.
@@ -151,14 +154,8 @@ object M3uParser {
         for (segment in line.substring(pipeIndex + 1).split('|')) {
             val trimmedSegment = segment.trim()
             if (trimmedSegment.isEmpty()) continue
-            val firstKey = trimmedSegment.substringBefore('=', "").trim().lowercase(Locale.ROOT)
-            val parts = if (firstKey in pipeHeaderKeys) {
-                listOf(trimmedSegment)
-            } else {
-                trimmedSegment.split('&')
-            }
 
-            for (part in parts) {
+            for (part in trimmedSegment.split(pipeHeaderBoundaryRegex)) {
                 val separator = part.indexOf('=')
                 if (separator <= 0) continue
                 val key = part.substring(0, separator).trim().lowercase(Locale.ROOT)
