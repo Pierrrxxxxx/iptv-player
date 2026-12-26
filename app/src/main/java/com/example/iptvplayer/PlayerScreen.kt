@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -280,15 +281,15 @@ fun PlayerScreen(
                     .padding(top = 104.dp, bottom = 160.dp)
                     .fillMaxWidth()
                     .widthIn(max = 760.dp)
-                    .background(Color(0xE61A0B12), RoundedCornerShape(16.dp))
-                    .border(2.dp, Color(0xFFF87171), RoundedCornerShape(16.dp))
+                    .background(Color(0xE6131823), RoundedCornerShape(16.dp))
+                    .border(2.dp, IptvColors.Error, RoundedCornerShape(16.dp))
                     .padding(horizontal = 24.dp, vertical = 20.dp),
             ) {
                 Text(
                     text = "Pemutaran gagal",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFCA5A5),
+                    color = IptvColors.ErrorSoft,
                 )
                 Spacer(Modifier.height(12.dp))
                 PlayerErrorRow(label = "Error code", value = error.errorCodeName)
@@ -305,7 +306,7 @@ fun PlayerScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xCC000000), Color(0x00000000)),
+                            listOf(Color(0xCC0B0E14), Color(0x000B0E14)),
                         ),
                     )
                     .padding(horizontal = 32.dp, vertical = 24.dp),
@@ -313,8 +314,9 @@ fun PlayerScreen(
                 Text(
                     text = channel.name,
                     style = MaterialTheme.typography.headlineSmall,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = IptvColors.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -322,7 +324,7 @@ fun PlayerScreen(
                 Text(
                     text = "${channel.category}  •  Channel $channelNumber dari $channelCount",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFE2E8F0),
+                    color = IptvColors.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -334,7 +336,7 @@ fun PlayerScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0x00000000), Color(0xE6000000)),
+                            listOf(Color(0x000B0E14), Color(0xE60B0E14)),
                         ),
                     )
                     .padding(horizontal = 24.dp, vertical = 24.dp),
@@ -343,7 +345,8 @@ fun PlayerScreen(
                 Text(
                     text = "Atas / Bawah: ganti channel • OK: tampilkan kontrol",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFE2E8F0),
+                    fontSize = 14.sp,
+                    color = IptvColors.TextMuted,
                 )
                 Spacer(Modifier.height(12.dp))
                 BoxWithConstraints(
@@ -428,13 +431,13 @@ private fun PlayerErrorRow(
             modifier = Modifier.width(112.dp),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFFFCA5A5),
+            color = IptvColors.ErrorSoft,
         )
         Text(
             text = value,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFFF8FAFC),
+            color = IptvColors.TextPrimary,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )

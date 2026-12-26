@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -19,11 +20,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 
 /**
- * Tombol yang memakai Modifier.clickable biasa (bukan komponen klik khusus TV Material),
+ * Tombol pil yang memakai Modifier.clickable biasa (bukan komponen klik khusus TV Material),
  * sehingga menerima sentuhan di HP sekaligus tombol OK / Enter dari remote.
  * Indikator fokus digambar sendiri lewat border dan perubahan warna latar.
  */
@@ -39,32 +41,33 @@ internal fun TvButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(24.dp)
 
     val containerColor = when {
-        !enabled -> Color(0xFF111827)
-        isPressed -> Color(0xFF1D4ED8)
-        isFocused -> if (primary) Color(0xFF3B82F6) else Color(0xFF1E3A8A)
-        primary -> Color(0xFF2563EB)
-        else -> Color(0xFF0F1A2B)
+        !enabled -> Color.Transparent
+        isPressed -> if (primary) IptvColors.FocusBg else Color(0xFF253858)
+        isFocused -> if (primary) IptvColors.FocusBg else IptvColors.NavActiveBg
+        primary -> IptvColors.Accent
+        else -> Color.Transparent
     }
     val contentColor = when {
-        !enabled -> Color(0xFF64748B)
-        isFocused || primary -> Color.White
-        else -> Color(0xFFE2E8F0)
+        !enabled -> IptvColors.TextMuted.copy(alpha = 0.45f)
+        isFocused || isPressed -> if (primary) IptvColors.FocusText else IptvColors.TextPrimary
+        primary -> IptvColors.AccentOn
+        else -> IptvColors.TextPrimary
     }
     val borderColor = when {
-        !enabled -> Color(0xFF1E293B)
-        isFocused -> Color(0xFFDBEAFE)
-        primary -> Color(0xFF60A5FA)
-        else -> Color(0xFF334155)
+        !enabled -> IptvColors.Outline.copy(alpha = 0.45f)
+        isFocused || isPressed -> IptvColors.Accent
+        primary -> IptvColors.Accent
+        else -> IptvColors.Outline
     }
-    val borderWidth = if (isFocused) 3.dp else 1.dp
 
     Box(
         modifier = modifier
+            .height(if (compact) 44.dp else 48.dp)
             .background(containerColor, shape)
-            .border(borderWidth, borderColor, shape)
+            .border(2.dp, borderColor, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -72,16 +75,14 @@ internal fun TvButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(
-                horizontal = if (compact) 10.dp else 20.dp,
-                vertical = if (compact) 12.dp else 14.dp,
-            ),
+            .padding(horizontal = if (compact) 10.dp else 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            fontSize = if (compact) 14.sp else 16.sp,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
