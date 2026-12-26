@@ -37,6 +37,6 @@ class PlayerErrorDetailsTest {
             sanitizeErrorText("gagal ke https://stream.example.com/live.m3u8?token=abc"),
         )
         assertEquals("-", extractHost("bukan url"))
-        assertEquals("127.0.0.1", extractHost("http://127.0.0.1:8765/playlist.m3u"))
+        assertEquals("127.0.0.1", extractHost("http://127.0.0.1:8080/contoh.m3u"))
     }
 }

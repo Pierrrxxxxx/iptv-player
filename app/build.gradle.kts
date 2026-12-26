@@ -17,7 +17,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 3
-        versionName = "2.1"
+        versionName = "0.1.0-alpha"
     }
 
     signingConfigs {
@@ -47,6 +47,9 @@ android {
             }
         }
         release {
+            if (ciDebugKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("ciDebug")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

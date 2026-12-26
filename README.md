@@ -32,9 +32,11 @@ Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 
 ## Build dan signing
 
-Workflow `.github/workflows/build-debug.yml` menjalankan unit test parser, membangun APK debug, dan mengunggah `app-debug.apk` sebagai artifact `iptv-player-debug-apk` pada push ke `main`, pull request, atau trigger manual.
+Workflow `.github/workflows/build-debug.yml` menjalankan unit test, membangun APK debug, dan mengunggah `app-debug.apk` sebagai artifact `iptv-player-debug-apk` pada push ke `main`, pull request, atau trigger manual.
 
-APK debug di CI ditandatangani dengan keystore yang sama di setiap build. Keystore dan kredensialnya hanya disimpan di GitHub Secrets:
+Push tag `v*` (contoh `v0.1.0-alpha`) menjalankan job release: membangun APK release bertanda tangan dan membuat GitHub Release dengan APK terlampir. Tag yang mengandung `alpha` atau `beta` otomatis ditandai sebagai pre-release. APK release juga diunggah sebagai artifact `iptv-player-release-apk`.
+
+APK debug dan release di CI ditandatangani dengan keystore yang sama di setiap build. Keystore dan kredensialnya hanya disimpan di GitHub Secrets:
 
 - `DEBUG_KEYSTORE_BASE64` — file keystore PKCS12 yang di-encode base64
 - `DEBUG_KEYSTORE_PASSWORD` — password keystore sekaligus key
