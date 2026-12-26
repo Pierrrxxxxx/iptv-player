@@ -3,8 +3,10 @@ package com.example.iptvplayer
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -703,7 +705,7 @@ private fun CategoryButton(
             .height(TvDimens.CategoryHeight)
             .background(containerColor, shape)
             .border(TvDimens.BorderWidth, borderColor, shape)
-            .combinedClickable(
+            .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
@@ -723,6 +725,7 @@ private fun CategoryButton(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelTile(
     channel: Channel,
