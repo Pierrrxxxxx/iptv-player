@@ -84,91 +84,283 @@ private enum class AppScreen {
     Setup,
     Browser,
     Player,
+    Playlists,
 }
 
 @Composable
 fun IptvApp(storage: PlaylistStorage) {
     val repository = remember { PlaylistRepository() }
     val scope = rememberCoroutineScope()
+    val rootView = LocalView.current
 
-    var savedUrl by remember { mutableStateOf(storage.getPlaylistUrl()) }
-    var urlInput by remember { mutableStateOf(savedUrl.orEmpty()) }
+    val initialPlaylists = remember { storage.getPlaylists() }
+    val initialActive = remember { storage.getActivePlaylist() }
+    var playlists by remember { mutableStateOf(initialPlaylists) }
+    var activePlaylist by remember { mutableStateOf(initialActive) }
+    var activePlaylistId by remember { mutableStateOf(initialActive?.id) }
+    var savedUrl by remember { mutableStateOf(initialActive?.url) }
     var playlist by remember { mutableStateOf<Playlist?>(null) }
     var screen by remember {
-        mutableStateOf(if (savedUrl == null) AppScreen.Setup else AppScreen.Browser)
+        mutableStateOf(if (initialActive == null) AppScreen.Setup else AppScreen.Browser)
     }
     var selectedChannelId by remember { mutableStateOf<Int?>(null) }
     var selectedCategoryName by remember { mutableStateOf<String?>(null) }
-    var favoriteKeys by remember { mutableStateOf(storage.getFavoriteKeys()) }
+    var favoriteKeys by remember {
+        mutableStateOf(initialActive?.id?.let { storage.getFavoriteKeys(it) } ?: emptySet())
+    }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var loadRequestId by remember { mutableStateOf(0) }
 
-    fun loadPlaylist(rawUrl: String) {
-        if (isLoading) return
+    var editingPlaylistId by remember { mutableStateOf<String?>(null) }
+    var formTitle by remember { mutableStateOf("Tambah Playlist") }
+    var formName by remember { mutableStateOf(if (initialPlaylists.isEmpty()) "Playlist 1" else "") }
+    var formUrl by remember { mutableStateOf("") }
+    var formFocusField by remember { mutableStateOf(PlaylistFormField.Name) }
+    var formError by remember { mutableStateOf<String?>(null) }
+    var formReturnScreen by remember { mutableStateOf(AppScreen.Playlists) }
 
-        val url = rawUrl.trim()
-        val validationError = validatePlaylistUrl(url)
-        if (validationError != null) {
-            errorMessage = validationError
+    fun loadPlaylist(source: PlaylistSource?) {
+        if (source == null) {
+            loadRequestId += 1
+            playlist = null
+            savedUrl = null
+            isLoading = false
+            errorMessage = null
+            screen = AppScreen.Setup
             return
         }
 
+        val url = source.url.trim()
+        val validationError = validatePlaylistUrl(url)
+        if (validationError != null) {
+            loadRequestId += 1
+            playlist = null
+            savedUrl = url
+            isLoading = false
+            errorMessage = validationError
+            screen = AppScreen.Browser
+            return
+        }
+
+        val requestId = ++loadRequestId
         isLoading = true
         errorMessage = null
+        savedUrl = url
         scope.launch {
             try {
-                val loadedPlaylist = repository.load(url)
-                playlist = loadedPlaylist
-                savedUrl = url
-                urlInput = url
-                storage.savePlaylistUrl(url)
+                val loaded = repository.load(url)
+                if (requestId != loadRequestId) return@launch
+                playlist = loaded
                 selectedChannelId = null
                 selectedCategoryName = null
+                favoriteKeys = storage.getFavoriteKeys(source.id)
                 screen = AppScreen.Browser
             } catch (e: PlaylistException) {
-                errorMessage = e.message ?: "Gagal memuat playlist."
+                if (requestId == loadRequestId) {
+                    errorMessage = e.message ?: "Gagal memuat playlist."
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorMessage = "Terjadi kesalahan saat memuat playlist."
+                if (requestId == loadRequestId) {
+                    errorMessage = "Terjadi kesalahan saat memuat playlist."
+                }
             } finally {
-                isLoading = false
+                if (requestId == loadRequestId) {
+                    isLoading = false
+                }
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        val initialUrl = savedUrl
-        if (initialUrl != null) {
-            loadPlaylist(initialUrl)
+    fun openAddPlaylist(returnTo: AppScreen) {
+        editingPlaylistId = null
+        formTitle = "Tambah Playlist"
+        formName = "Playlist ${playlists.size + 1}"
+        formUrl = ""
+        formFocusField = PlaylistFormField.Name
+        formError = null
+        formReturnScreen = returnTo
+        screen = AppScreen.Setup
+    }
+
+    fun openEditPlaylist(
+        source: PlaylistSource,
+        field: PlaylistFormField,
+        returnTo: AppScreen,
+    ) {
+        editingPlaylistId = source.id
+        formTitle = if (field == PlaylistFormField.Name) {
+            "Ganti Nama Playlist"
+        } else {
+            "Edit URL Playlist"
+        }
+        formName = source.name
+        formUrl = source.url
+        formFocusField = field
+        formError = null
+        formReturnScreen = returnTo
+        screen = AppScreen.Setup
+    }
+
+    fun savePlaylistForm() {
+        val name = formName.trim()
+        val url = formUrl.trim()
+        if (name.isEmpty()) {
+            formError = "Nama playlist tidak boleh kosong."
+            return
+        }
+        validatePlaylistUrl(url)?.let {
+            formError = it
+            return
+        }
+        formError = null
+        errorMessage = null
+
+        val editingId = editingPlaylistId
+        if (editingId == null) {
+            val hadActiveBefore = activePlaylist != null
+            val added = storage.addPlaylist(name, url)
+            playlists = storage.getPlaylists()
+            activePlaylist = storage.getActivePlaylist()
+            activePlaylistId = activePlaylist?.id
+            if (!hadActiveBefore) {
+                favoriteKeys = storage.getFavoriteKeys(added.id)
+                screen = AppScreen.Browser
+                loadPlaylist(added)
+            } else {
+                screen = formReturnScreen
+            }
+        } else {
+            val wasActive = activePlaylist?.id == editingId
+            val oldUrl = activePlaylist?.url
+            if (!storage.updatePlaylist(editingId, name, url)) {
+                formError = "Gagal menyimpan playlist."
+                return
+            }
+            playlists = storage.getPlaylists()
+            activePlaylist = storage.getActivePlaylist()
+            activePlaylistId = activePlaylist?.id
+            if (wasActive) {
+                val updatedActive = activePlaylist
+                if (updatedActive != null && updatedActive.url != oldUrl) {
+                    favoriteKeys = storage.getFavoriteKeys(updatedActive.id)
+                    selectedChannelId = null
+                    selectedCategoryName = null
+                    playlist = null
+                    screen = AppScreen.Browser
+                    loadPlaylist(updatedActive)
+                } else {
+                    screen = formReturnScreen
+                }
+            } else {
+                screen = formReturnScreen
+            }
         }
     }
 
-    val rootView = LocalView.current
+    fun activatePlaylist(source: PlaylistSource) {
+        storage.setActivePlaylist(source.id)
+        activePlaylist = source
+        activePlaylistId = source.id
+        favoriteKeys = storage.getFavoriteKeys(source.id)
+        selectedChannelId = null
+        selectedCategoryName = null
+        playlist = null
+        errorMessage = null
+        screen = AppScreen.Browser
+        loadPlaylist(source)
+    }
+
+    fun deletePlaylist(source: PlaylistSource) {
+        val wasActive = activePlaylist?.id == source.id
+        val newActive = storage.deletePlaylist(source.id)
+        playlists = storage.getPlaylists()
+        if (wasActive) {
+            activePlaylist = newActive
+            activePlaylistId = newActive?.id
+            favoriteKeys = newActive?.id?.let { storage.getFavoriteKeys(it) } ?: emptySet()
+            selectedChannelId = null
+            selectedCategoryName = null
+            if (newActive != null) {
+                playlist = null
+                errorMessage = null
+                screen = AppScreen.Browser
+                loadPlaylist(newActive)
+            } else {
+                playlist = null
+                savedUrl = null
+                editingPlaylistId = null
+                formTitle = "Tambah Playlist"
+                formName = "Playlist 1"
+                formUrl = ""
+                formFocusField = PlaylistFormField.Name
+                formError = null
+                formReturnScreen = AppScreen.Playlists
+                screen = AppScreen.Setup
+            }
+        } else {
+            activePlaylist = storage.getActivePlaylist()
+            activePlaylistId = activePlaylist?.id
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (initialActive != null) {
+            loadPlaylist(initialActive)
+        }
+    }
+
     LaunchedEffect(screen) {
         withFrameNanos { }
         rootView.context.findActivity()?.enableImmersiveMode()
     }
 
-    BackHandler(enabled = screen == AppScreen.Setup && playlist != null) {
-        errorMessage = null
-        screen = AppScreen.Browser
+    BackHandler(enabled = screen == AppScreen.Setup && playlists.isNotEmpty()) {
+        formError = null
+        screen = formReturnScreen
+    }
+
+    BackHandler(enabled = screen == AppScreen.Playlists) {
+        screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup
     }
 
     when (screen) {
-        AppScreen.Setup -> SetupScreen(
-            url = urlInput,
-            onUrlChange = {
-                urlInput = it
-                if (errorMessage != null) errorMessage = null
-            },
+        AppScreen.Setup -> PlaylistFormScreen(
+            title = formTitle,
+            name = formName,
+            url = formUrl,
+            focusField = formFocusField,
             isLoading = isLoading,
-            errorMessage = errorMessage,
-            canCancel = playlist != null,
-            onSubmit = { loadPlaylist(urlInput) },
+            errorMessage = formError,
+            canCancel = playlists.isNotEmpty(),
+            submitLabel = if (editingPlaylistId == null) "Tambah & Simpan" else "Simpan",
+            onNameChange = {
+                formName = it
+                if (formError != null) formError = null
+            },
+            onUrlChange = {
+                formUrl = it
+                if (formError != null) formError = null
+            },
+            onSubmit = { savePlaylistForm() },
             onCancel = {
-                errorMessage = null
-                screen = AppScreen.Browser
+                formError = null
+                screen = formReturnScreen
+            },
+        )
+
+        AppScreen.Playlists -> PlaylistManagerScreen(
+            playlists = playlists,
+            activePlaylistId = activePlaylistId,
+            onActivate = { activatePlaylist(it) },
+            onAdd = { openAddPlaylist(AppScreen.Playlists) },
+            onRename = { openEditPlaylist(it, PlaylistFormField.Name, AppScreen.Playlists) },
+            onEditUrl = { openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Playlists) },
+            onDelete = { deletePlaylist(it) },
+            onBack = {
+                screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup
             },
         )
 
@@ -178,12 +370,8 @@ fun IptvApp(storage: PlaylistStorage) {
                 BrowserStatusScreen(
                     isLoading = isLoading,
                     errorMessage = errorMessage,
-                    onRetry = { loadPlaylist(savedUrl ?: urlInput) },
-                    onEditUrl = {
-                        urlInput = savedUrl.orEmpty()
-                        errorMessage = null
-                        screen = AppScreen.Setup
-                    },
+                    onRetry = { loadPlaylist(activePlaylist) },
+                    onManagePlaylists = { screen = AppScreen.Playlists },
                 )
             } else {
                 ChannelBrowserScreen(
@@ -201,21 +389,25 @@ fun IptvApp(storage: PlaylistStorage) {
                         screen = AppScreen.Player
                     },
                     onToggleFavorite = { channel ->
-                        val key = channel.favoriteKey()
-                        val wasFavorite = key in favoriteKeys
-                        val updated = if (wasFavorite) favoriteKeys - key else favoriteKeys + key
-                        favoriteKeys = updated
-                        storage.saveFavoriteKeys(updated)
-                        Log.d(
-                            "IptvApp",
-                            "Favorit ${if (wasFavorite) "dihapus" else "ditambah"}: " +
-                                "id=${channel.id}, nama=${channel.name}",
-                        )
+                        val playlistId = activePlaylist?.id
+                        if (playlistId != null) {
+                            val key = channel.favoriteKey()
+                            val wasFavorite = key in favoriteKeys
+                            val updated = if (wasFavorite) favoriteKeys - key else favoriteKeys + key
+                            favoriteKeys = updated
+                            storage.saveFavoriteKeys(playlistId, updated)
+                            Log.d(
+                                "IptvApp",
+                                "Favorit ${if (wasFavorite) "dihapus" else "ditambah"}: " +
+                                    "id=${channel.id}, nama=${channel.name}",
+                            )
+                        }
                     },
+                    onManagePlaylists = { screen = AppScreen.Playlists },
                     onEditUrl = {
-                        urlInput = savedUrl.orEmpty()
-                        errorMessage = null
-                        screen = AppScreen.Setup
+                        activePlaylist?.let {
+                            openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Browser)
+                        }
                     },
                 )
             }
@@ -264,191 +456,11 @@ fun IptvApp(storage: PlaylistStorage) {
 }
 
 @Composable
-private fun SetupScreen(
-    url: String,
-    onUrlChange: (String) -> Unit,
-    isLoading: Boolean,
-    errorMessage: String?,
-    canCancel: Boolean,
-    onSubmit: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val urlFocusRequester = remember { FocusRequester() }
-    val context = LocalContext.current
-    val view = LocalView.current
-    val focusManager = LocalFocusManager.current
-
-    fun submitAndCloseKeyboard() {
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(view.windowToken, 0)
-        focusManager.clearFocus()
-        view.clearFocus()
-        view.context.findActivity()?.enableImmersiveMode()
-        onSubmit()
-    }
-
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        view.context.findActivity()?.enableImmersiveMode()
-        urlFocusRequester.requestFocus()
-    }
-
-    ScaledTvCanvas(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = TvDimens.MainPaddingH, vertical = TvDimens.MainPaddingV),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = TvDimens.SetupMaxWidth)
-                    .fillMaxWidth(),
-            ) {
-                Text(
-                    text = "IPTV Player",
-                    fontSize = TvDimens.HeaderTitleFontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = IptvColors.TextPrimary,
-                )
-                Spacer(Modifier.height(TvDimens.HeaderSubtitleGap))
-                Text(
-                    text = "Masukkan URL playlist M3U. Playlist akan disimpan di perangkat ini.",
-                    fontSize = TvDimens.HeaderSubtitleFontSize,
-                    color = IptvColors.TextMuted,
-                )
-                Spacer(Modifier.height(TvDimens.HeaderGap))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(IptvColors.Surface, RoundedCornerShape(TvDimens.CardRadius))
-                        .padding(TvDimens.CardPadding),
-                ) {
-                    Text(
-                        text = "URL Playlist M3U",
-                        fontSize = TvDimens.LabelFontSize,
-                        fontWeight = FontWeight.Medium,
-                        color = IptvColors.TextPrimary,
-                    )
-                    Spacer(Modifier.height(7.5.dp))
-                    PlaylistUrlField(
-                        value = url,
-                        onValueChange = onUrlChange,
-                        onSubmit = { submitAndCloseKeyboard() },
-                        isError = errorMessage != null,
-                        modifier = Modifier.focusRequester(urlFocusRequester),
-                    )
-                    if (errorMessage != null) {
-                        Spacer(Modifier.height(9.dp))
-                        Text(
-                            text = errorMessage,
-                            fontSize = TvDimens.HintFontSize,
-                            color = IptvColors.Error,
-                        )
-                    }
-                    Spacer(Modifier.height(TvDimens.CardPadding))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TvButton(
-                            text = if (isLoading) "Memuat playlist..." else "Simpan & Muat",
-                            onClick = { if (!isLoading) submitAndCloseKeyboard() },
-                            enabled = !isLoading,
-                            primary = true,
-                        )
-                        if (canCancel) {
-                            TvButton(
-                                text = "Batal",
-                                onClick = { if (!isLoading) onCancel() },
-                                enabled = !isLoading,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(15.dp))
-                Text(
-                    text = "Tekan OK pada kolom URL untuk mengetik. Gunakan tombol atas/bawah untuk berpindah fokus.",
-                    fontSize = TvDimens.HintFontSize,
-                    color = IptvColors.TextMuted,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistUrlField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    isError: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val focusManager = LocalFocusManager.current
-    var isFocused by remember { mutableStateOf(false) }
-    val fieldShape = RoundedCornerShape(TvDimens.FieldRadius)
-
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .fillMaxWidth()
-            .onFocusChanged { isFocused = it.isFocused },
-        enabled = true,
-        singleLine = true,
-        textStyle = TextStyle(
-            color = IptvColors.TextPrimary,
-            fontSize = TvDimens.InputFontSize,
-        ),
-        cursorBrush = SolidColor(IptvColors.Accent),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Uri,
-            imeAction = ImeAction.Done,
-        ),
-        keyboardActions = KeyboardActions(
-            onDone = {
-                focusManager.clearFocus()
-                onSubmit()
-            },
-        ),
-        decorationBox = { innerTextField ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(IptvColors.SurfaceHigh, fieldShape)
-                    .border(
-                        width = TvDimens.BorderWidth,
-                        color = when {
-                            isError -> IptvColors.Error
-                            isFocused -> IptvColors.Accent
-                            else -> IptvColors.Outline
-                        },
-                        shape = fieldShape,
-                    )
-                    .padding(horizontal = TvDimens.FieldPadding, vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = "https://contoh.com/playlist.m3u",
-                        fontSize = TvDimens.InputFontSize,
-                        color = IptvColors.TextMuted,
-                    )
-                }
-                innerTextField()
-            }
-        },
-    )
-}
-
-@Composable
 private fun BrowserStatusScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onRetry: () -> Unit,
-    onEditUrl: () -> Unit,
+    onManagePlaylists: () -> Unit,
 ) {
     val retryFocusRequester = remember { FocusRequester() }
 
@@ -500,8 +512,8 @@ private fun BrowserStatusScreen(
                             primary = true,
                         )
                         TvButton(
-                            text = "Ubah URL",
-                            onClick = onEditUrl,
+                            text = "Kelola Playlist",
+                            onClick = onManagePlaylists,
                         )
                     }
                 }
@@ -525,6 +537,7 @@ private fun ChannelBrowserScreen(
     onSelectCategory: (String) -> Unit,
     onChannelClick: (Channel) -> Unit,
     onToggleFavorite: (Channel) -> Unit,
+    onManagePlaylists: () -> Unit,
     onEditUrl: () -> Unit,
 ) {
     val favoriteChannels = remember(playlist, favoriteKeys) {
@@ -597,11 +610,21 @@ private fun ChannelBrowserScreen(
                     }
                 }
                 Spacer(Modifier.height(TvDimens.CategoryGap))
-                TvButton(
-                    text = "Ubah URL",
-                    onClick = onEditUrl,
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalArrangement = Arrangement.spacedBy(TvDimens.CategoryGap),
+                ) {
+                    TvButton(
+                        text = "Kelola Playlist",
+                        onClick = onManagePlaylists,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TvButton(
+                        text = "Ubah URL",
+                        onClick = onEditUrl,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             Column(
