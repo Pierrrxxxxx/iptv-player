@@ -7,7 +7,7 @@ Pemutar IPTV Android TV tahap 1: memutar satu URL HLS tes publik secara fullscre
 - Kotlin + Jetpack Compose for TV (`androidx.tv:tv-material`)
 - Media3 ExoPlayer dengan dukungan HLS
 - `minSdk 24`, `targetSdk 35`
-- Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dengan banner TV
+- Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dengan banner TV dan launcher HP (`LAUNCHER`)
 - `usesCleartextTraffic` aktif
 - Hanya memutar satu stream HLS tes publik, tanpa kontrol atau fitur tambahan
 
