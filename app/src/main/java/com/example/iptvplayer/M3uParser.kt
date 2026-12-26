@@ -1,10 +1,14 @@
 package com.example.iptvplayer
 
+import java.util.Locale
+
 data class Channel(
     val id: Int,
     val name: String,
     val url: String,
     val category: String,
+    val userAgent: String? = null,
+    val referer: String? = null,
 )
 
 data class ChannelGroup(
@@ -34,18 +38,33 @@ object M3uParser {
         """(?:^|\s)tvg-name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))""",
         RegexOption.IGNORE_CASE,
     )
+    private val userAgentAttrRegex = Regex(
+        """(?:^|\s)(?:http-)?user-agent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val refererAttrRegex = Regex(
+        """(?:^|\s)(?:http-)?refer(?:er|rer)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val pipeUserAgentKeys = setOf("user-agent", "http-user-agent")
+    private val pipeRefererKeys = setOf("referer", "referrer", "http-referer", "http-referrer")
+    private val pipeHeaderKeys = pipeUserAgentKeys + pipeRefererKeys
 
     /**
      * Parses M3U / M3U8 playlist text into channels.
      *
      * A channel is created when an `#EXTINF` line is followed by a non-comment URL line.
-     * Category comes from `group-title`, falling back to `#EXTGRP`, then [DEFAULT_CATEGORY].
+     * Header options are read from `#EXTVLCOPT` lines, `#EXTINF` attributes, and optional
+     * `|User-Agent=...|Referer=...` URL suffixes.
      */
     fun parse(content: String): Playlist {
         val channels = mutableListOf<Channel>()
         var pendingName: String? = null
         var pendingGroup: String? = null
         var pendingExtGroup: String? = null
+        var pendingUserAgent: String? = null
+        var pendingReferer: String? = null
 
         for (rawLine in content.removePrefix("\uFEFF").lineSequence()) {
             val line = rawLine.trim()
@@ -60,6 +79,25 @@ object M3uParser {
                         .ifBlank { tvgName.orEmpty() }
                         .ifBlank { "Channel ${channels.size + 1}" }
                     pendingGroup = extractAttribute(groupTitleRegex, attributes)
+                    pendingUserAgent = extractAttribute(userAgentAttrRegex, attributes)
+                    pendingReferer = extractAttribute(refererAttrRegex, attributes)
+                }
+
+                line.startsWith("#EXTVLCOPT", ignoreCase = true) -> {
+                    if (pendingName != null) {
+                        val option = line.substringAfter(':', "").trim()
+                        val separator = option.indexOf('=')
+                        if (separator > 0) {
+                            val key = option.substring(0, separator).trim().lowercase(Locale.ROOT)
+                            val value = option.substring(separator + 1).trim().takeIf { it.isNotEmpty() }
+                            if (value != null) {
+                                when (key) {
+                                    "http-user-agent", "user-agent" -> pendingUserAgent = value
+                                    "http-referrer", "http-referer", "referrer", "referer" -> pendingReferer = value
+                                }
+                            }
+                        }
+                    }
                 }
 
                 line.startsWith("#EXTGRP", ignoreCase = true) -> {
@@ -71,22 +109,82 @@ object M3uParser {
                 else -> {
                     val name = pendingName
                     if (name != null) {
-                        val category = pendingGroup ?: pendingExtGroup ?: DEFAULT_CATEGORY
-                        channels += Channel(
-                            id = channels.size,
-                            name = name,
-                            url = line,
-                            category = category,
-                        )
+                        val parsedUrl = splitPipeHeaders(line)
+                        if (parsedUrl.url.isNotEmpty()) {
+                            val category = pendingGroup ?: pendingExtGroup ?: DEFAULT_CATEGORY
+                            channels += Channel(
+                                id = channels.size,
+                                name = name,
+                                url = parsedUrl.url,
+                                category = category,
+                                userAgent = parsedUrl.userAgent ?: pendingUserAgent,
+                                referer = parsedUrl.referer ?: pendingReferer,
+                            )
+                        }
                     }
                     pendingName = null
                     pendingGroup = null
                     pendingExtGroup = null
+                    pendingUserAgent = null
+                    pendingReferer = null
                 }
             }
         }
 
         return Playlist(channels)
+    }
+
+    private data class ParsedStreamUrl(
+        val url: String,
+        val userAgent: String?,
+        val referer: String?,
+    )
+
+    private fun splitPipeHeaders(line: String): ParsedStreamUrl {
+        val pipeIndex = line.indexOf('|')
+        if (pipeIndex == -1) return ParsedStreamUrl(line.trim(), null, null)
+
+        val url = line.substring(0, pipeIndex).trim()
+        var userAgent: String? = null
+        var referer: String? = null
+
+        for (segment in line.substring(pipeIndex + 1).split('|')) {
+            val trimmedSegment = segment.trim()
+            if (trimmedSegment.isEmpty()) continue
+            val firstKey = trimmedSegment.substringBefore('=', "").trim().lowercase(Locale.ROOT)
+            val parts = if (firstKey in pipeHeaderKeys) {
+                listOf(trimmedSegment)
+            } else {
+                trimmedSegment.split('&')
+            }
+
+            for (part in parts) {
+                val separator = part.indexOf('=')
+                if (separator <= 0) continue
+                val key = part.substring(0, separator).trim().lowercase(Locale.ROOT)
+                val value = part.substring(separator + 1).trim()
+                if (value.isEmpty()) continue
+
+                if (key in pipeUserAgentKeys) {
+                    // Sebagian playlist menulis referer di dalam parameter User-Agent:
+                    // |User-Agent=referrer=https://...
+                    val embeddedReferer = when {
+                        value.startsWith("referrer=", ignoreCase = true) -> value.substringAfter('=')
+                        value.startsWith("referer=", ignoreCase = true) -> value.substringAfter('=')
+                        else -> null
+                    }
+                    if (embeddedReferer != null) {
+                        referer = embeddedReferer.trim().takeIf { it.isNotEmpty() }
+                    } else {
+                        userAgent = value
+                    }
+                } else if (key in pipeRefererKeys) {
+                    referer = value
+                }
+            }
+        }
+
+        return ParsedStreamUrl(url, userAgent, referer)
     }
 
     private fun splitExtInf(extInf: String): Pair<String, String> {

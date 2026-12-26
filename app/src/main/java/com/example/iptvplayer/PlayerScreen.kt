@@ -3,6 +3,7 @@ package com.example.iptvplayer
 import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,10 +14,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -38,7 +45,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
@@ -63,6 +76,7 @@ fun PlayerScreen(
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build()
     }
+    var playerError by remember { mutableStateOf<PlayerErrorDetails?>(null) }
 
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -86,8 +100,44 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer, channel.id, channel.url) {
-        exoPlayer.setMediaItem(MediaItem.fromUri(channel.url))
+    DisposableEffect(exoPlayer, channel.id, channel.url, channel.userAgent, channel.referer) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playerError = buildPlayerErrorDetails(
+                    errorCodeName = error.errorCodeName,
+                    causes = generateSequence<Throwable>(error) { it.cause }.toList(),
+                    url = channel.url,
+                )
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    playerError = null
+                }
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+        }
+    }
+
+    LaunchedEffect(exoPlayer, channel.id, channel.url, channel.userAgent, channel.referer) {
+        playerError = null
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent(channel.userAgent ?: DEFAULT_PLAYER_USER_AGENT)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+        channel.referer?.let { referer ->
+            httpDataSourceFactory.setDefaultRequestProperties(mapOf("Referer" to referer))
+        }
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            dataSourceFactory,
+            DefaultExtractorsFactory(),
+        )
+        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(MediaItem.fromUri(channel.url)))
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
     }
@@ -165,6 +215,32 @@ fun PlayerScreen(
             )
         }
 
+        playerError?.let { error ->
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp)
+                    .padding(top = 104.dp, bottom = 160.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 760.dp)
+                    .background(Color(0xE61A0B12), RoundedCornerShape(16.dp))
+                    .border(2.dp, Color(0xFFF87171), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+            ) {
+                Text(
+                    text = "Pemutaran gagal",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFFCA5A5),
+                )
+                Spacer(Modifier.height(12.dp))
+                PlayerErrorRow(label = "Error code", value = error.errorCodeName)
+                PlayerErrorRow(label = "Penyebab", value = error.cause)
+                PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
+                PlayerErrorRow(label = "Host", value = error.host)
+            }
+        }
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -236,3 +312,34 @@ fun PlayerScreen(
         }
     }
 }
+
+@Composable
+private fun PlayerErrorRow(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.width(112.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFFCA5A5),
+        )
+        Text(
+            text = value,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color(0xFFF8FAFC),
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private const val DEFAULT_PLAYER_USER_AGENT = "IptvPlayer/2.0"

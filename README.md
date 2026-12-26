@@ -7,7 +7,9 @@ Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 - Input URL playlist M3U/M3U8 yang disimpan lokal di perangkat.
 - Parser M3U untuk mengambil nama channel, URL stream, dan kategori (`group-title` / `#EXTGRP`).
 - Daftar channel dikelompokkan per kategori.
-- Pemutaran HLS fullscreen dengan Media3 ExoPlayer; playback baru dimulai setelah channel dipilih.
+- Pemutaran fullscreen HLS, DASH, progressive (MP4/MP3), dan MPEG-TS dengan Media3 ExoPlayer; playback baru dimulai setelah channel dipilih.
+- Header `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix `|User-Agent=...|Referer=...` pada URL stream, lalu dikirim saat memutar.
+- Error pemutar ditampilkan di layar (nama kode error, penyebab, status HTTP, dan host saja tanpa URL lengkap).
 - Ganti channel saat memutar dengan tombol atas/bawah remote.
 - Seluruh kontrol dapat digunakan dengan D-pad dengan fokus yang jelas, dan tetap bisa disentuh di HP.
 - Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dengan banner TV dan launcher HP (`LAUNCHER`).
@@ -20,7 +22,7 @@ Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 
 ## Spesifikasi teknis
 
-- Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Media3 ExoPlayer + HLS
+- Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), Media3 ExoPlayer + HLS + DASH + extractor progressive/MPEG-TS
 - `minSdk 24`, `targetSdk 35`
 - `usesCleartextTraffic` aktif
 - URL playlist disimpan di `SharedPreferences` perangkat dan tidak pernah ditulis ke repo

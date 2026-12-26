@@ -1,6 +1,7 @@
 package com.example.iptvplayer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,4 +63,75 @@ class M3uParserTest {
         assertTrue(playlist.channels.isEmpty())
         assertTrue(playlist.groups.isEmpty())
     }
+    @Test
+    fun parsesUserAgentAndRefererFromExtInfAttributesAndVlcOptions() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 group-title="TV" user-agent="AttrUA/1.0" referer="https://attr.example/",Channel A
+            #EXTVLCOPT:http-user-agent=OptUA/2.0
+            #EXTVLCOPT:http-referrer=https://opt.example/
+            https://example.com/a.m3u8
+            #EXTINF:-1 group-title="TV" http-user-agent="AttrOnlyUA" http-referrer="https://attr-only.example/",Channel B
+            https://example.com/b.m3u8
+            #EXTINF:-1 group-title="TV" user-agent='SingleUA' referer='https://single.example/',Channel C
+            https://example.com/c.m3u8
+            """.trimIndent(),
+        )
+
+        assertEquals(3, playlist.channelCount)
+
+        val channelA = playlist.channels[0]
+        assertEquals("https://example.com/a.m3u8", channelA.url)
+        assertEquals("OptUA/2.0", channelA.userAgent)
+        assertEquals("https://opt.example/", channelA.referer)
+
+        val channelB = playlist.channels[1]
+        assertEquals("AttrOnlyUA", channelB.userAgent)
+        assertEquals("https://attr-only.example/", channelB.referer)
+
+        val channelC = playlist.channels[2]
+        assertEquals("SingleUA", channelC.userAgent)
+        assertEquals("https://single.example/", channelC.referer)
+    }
+
+    @Test
+    fun parsesHeaderHintsFromPipeSuffixAndKeepsStreamUrlClean() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 group-title="TV",Pipe Headers
+            https://example.com/live.m3u8|User-Agent=PipeUA/3.0|Referer=https://pipe.example/
+            #EXTINF:-1 group-title="TV",Ampersand Headers
+            https://example.com/live.ts?token=abc|User-Agent=AmpUA/4.0&Referer=https://amp.example/
+            #EXTINF:-1 group-title="TV",Embedded Referrer
+            https://example.com/video.mpd|User-Agent=referrer=https://embedded.example/
+            #EXTINF:-1 group-title="TV",Plain TS
+            https://example.com/plain.ts
+            """.trimIndent(),
+        )
+
+        assertEquals(4, playlist.channelCount)
+
+        val pipe = playlist.channels[0]
+        assertEquals("https://example.com/live.m3u8", pipe.url)
+        assertEquals("PipeUA/3.0", pipe.userAgent)
+        assertEquals("https://pipe.example/", pipe.referer)
+
+        val ampersand = playlist.channels[1]
+        assertEquals("https://example.com/live.ts?token=abc", ampersand.url)
+        assertEquals("AmpUA/4.0", ampersand.userAgent)
+        assertEquals("https://amp.example/", ampersand.referer)
+
+        val embedded = playlist.channels[2]
+        assertEquals("https://example.com/video.mpd", embedded.url)
+        assertNull(embedded.userAgent)
+        assertEquals("https://embedded.example/", embedded.referer)
+
+        val plain = playlist.channels[3]
+        assertEquals("https://example.com/plain.ts", plain.url)
+        assertNull(plain.userAgent)
+        assertNull(plain.referer)
+    }
+
 }
