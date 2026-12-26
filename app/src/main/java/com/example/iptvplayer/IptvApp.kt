@@ -1,6 +1,8 @@
 package com.example.iptvplayer
 
+import android.content.Context
 import android.util.Log
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,7 +60,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -139,6 +142,12 @@ fun IptvApp(storage: PlaylistStorage) {
         if (initialUrl != null) {
             loadPlaylist(initialUrl)
         }
+    }
+
+    val rootView = LocalView.current
+    LaunchedEffect(screen) {
+        withFrameNanos { }
+        rootView.findActivity()?.enableImmersiveMode()
     }
 
     BackHandler(enabled = screen == AppScreen.Setup && playlist != null) {
@@ -265,8 +274,22 @@ private fun SetupScreen(
     onCancel: () -> Unit,
 ) {
     val urlFocusRequester = remember { FocusRequester() }
+    val context = LocalContext.current
+    val view = LocalView.current
+    val focusManager = LocalFocusManager.current
+
+    fun submitAndCloseKeyboard() {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+        focusManager.clearFocus()
+        view.clearFocus()
+        view.findActivity()?.enableImmersiveMode()
+        onSubmit()
+    }
 
     LaunchedEffect(Unit) {
+        withFrameNanos { }
+        view.findActivity()?.enableImmersiveMode()
         urlFocusRequester.requestFocus()
     }
 
@@ -274,7 +297,6 @@ private fun SetupScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = TvDimens.MainPaddingH, vertical = TvDimens.MainPaddingV),
             contentAlignment = Alignment.TopCenter,
@@ -313,7 +335,7 @@ private fun SetupScreen(
                     PlaylistUrlField(
                         value = url,
                         onValueChange = onUrlChange,
-                        onSubmit = onSubmit,
+                        onSubmit = { submitAndCloseKeyboard() },
                         isError = errorMessage != null,
                         modifier = Modifier.focusRequester(urlFocusRequester),
                     )
@@ -332,7 +354,7 @@ private fun SetupScreen(
                     ) {
                         TvButton(
                             text = if (isLoading) "Memuat playlist..." else "Simpan & Muat",
-                            onClick = { if (!isLoading) onSubmit() },
+                            onClick = { if (!isLoading) submitAndCloseKeyboard() },
                             enabled = !isLoading,
                             primary = true,
                         )
