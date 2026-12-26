@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.iptvplayer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.0-alpha"
+        versionCode = 4
+        versionName = "0.2.0-alpha"
     }
 
     signingConfigs {
@@ -50,7 +50,8 @@ android {
             if (ciDebugKeystorePath != null) {
                 signingConfig = signingConfigs.getByName("ciDebug")
             }
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

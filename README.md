@@ -11,7 +11,9 @@ Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 - Judul dan subjudul kartu channel diambil dari nama M3U: `RCTI (Vision+)` menjadi judul `RCTI` dan subjudul `Vision+`.
 - Pemutaran fullscreen HLS, DASH, progressive (MP4/MP3), dan MPEG-TS dengan Media3 ExoPlayer; playback baru dimulai setelah channel dipilih.
 - Header `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix `|User-Agent=...|Referer=...` pada URL stream, lalu dikirim saat memutar.
-- Error pemutar ditampilkan di layar (nama kode error, penyebab, status HTTP, dan host saja tanpa URL lengkap).
+- Error pemutar ditampilkan di layar (nama kode error, penyebab, status HTTP, dan host saja tanpa URL lengkap) dengan tombol `Coba lagi`.
+- Overlay pemutar menampilkan resolusi video yang sedang diputar (contoh `1920x1080 · FHD`) dan ikut berubah saat kualitas stream berubah.
+- Auto reconnect saat error jaringan/stream putus/buffering >10 detik dengan jeda 2, 4, 8 detik (maksimal 5 kali), langsung mencoba lagi saat koneksi kembali, dan otomatis kembali ke posisi live untuk stream live. HTTP 401/403/404 tidak di-retry otomatis.
 - Pemutar fullscreen immersive (status bar & navigation bar tersembunyi), orientasi landscape, dan layar tetap menyala selama memutar.
 - Overlay nama channel dan tombol hilang otomatis setelah 4 detik; ketuk layar atau tekan OK remote untuk menampilkannya lagi.
 - Ganti channel saat memutar dengan tombol atas/bawah remote, bahkan saat overlay tersembunyi.
@@ -36,7 +38,7 @@ Pemutar IPTV Android TV berbasis Kotlin dan Jetpack Compose for TV.
 
 Workflow `.github/workflows/build-debug.yml` menjalankan unit test, membangun APK debug, dan mengunggah `app-debug.apk` sebagai artifact `iptv-player-debug-apk` pada push ke `main`, pull request, atau trigger manual.
 
-Push tag `v*` (contoh `v0.1.0-alpha`) menjalankan job release: membangun APK release bertanda tangan dan membuat GitHub Release dengan APK terlampir. Tag yang mengandung `alpha` atau `beta` otomatis ditandai sebagai pre-release. APK release juga diunggah sebagai artifact `iptv-player-release-apk`.
+Push tag `v*` (contoh `v0.2.0-alpha`) menjalankan job release: membangun APK release bertanda tangan dengan R8/minify + shrink resources dan membuat GitHub Release dengan APK terlampir. Tag yang mengandung `alpha` atau `beta` otomatis ditandai sebagai pre-release. APK release juga diunggah sebagai artifact `iptv-player-release-apk`.
 
 APK debug dan release di CI ditandatangani dengan keystore yang sama di setiap build. Keystore dan kredensialnya hanya disimpan di GitHub Secrets:
 

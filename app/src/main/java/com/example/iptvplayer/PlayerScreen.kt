@@ -1,6 +1,12 @@
 package com.example.iptvplayer
 
+import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -26,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -53,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -60,9 +68,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlayerScreen(
@@ -77,14 +86,23 @@ fun PlayerScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val controlsFocusRequester = remember { FocusRequester() }
     val rootFocusRequester = remember { FocusRequester() }
+    val errorRetryFocusRequester = remember { FocusRequester() }
 
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build()
     }
     var playerError by remember { mutableStateOf<PlayerErrorDetails?>(null) }
     var videoScaleMode by remember { mutableStateOf(storage.getVideoScaleMode()) }
+    var videoResolution by remember { mutableStateOf<String?>(null) }
+    var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var retryCount by remember { mutableIntStateOf(0) }
+    var reconnectMessage by remember { mutableStateOf<String?>(null) }
+    var retryWaitJob by remember { mutableStateOf<Job?>(null) }
+    var pendingLiveSeek by remember { mutableStateOf(false) }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsTick by remember { mutableIntStateOf(0) }
@@ -105,6 +123,108 @@ fun PlayerScreen(
     fun keepControlsAlive() {
         if (controlsVisible) {
             controlsTick += 1
+        }
+    }
+
+    val mediaSourceFactory = remember(
+        context,
+        channel.id,
+        channel.url,
+        channel.userAgent,
+        channel.referer,
+    ) {
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent(channel.userAgent ?: DEFAULT_PLAYER_USER_AGENT)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+        channel.referer?.let { referer ->
+            httpDataSourceFactory.setDefaultRequestProperties(mapOf("Referer" to referer))
+        }
+        DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(context, httpDataSourceFactory),
+            DefaultExtractorsFactory(),
+        )
+    }
+
+    fun cancelRetryWait() {
+        retryWaitJob?.cancel()
+        retryWaitJob = null
+    }
+
+    fun loadCurrentMedia(seekToLive: Boolean) {
+        pendingLiveSeek = seekToLive
+        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(MediaItem.fromUri(channel.url)))
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
+        if (seekToLive) {
+            exoPlayer.seekToDefaultPosition()
+        }
+    }
+
+    fun showFatalError(details: PlayerErrorDetails) {
+        cancelRetryWait()
+        reconnectMessage = null
+        pendingLiveSeek = false
+        playerError = details
+        exoPlayer.stop()
+    }
+
+    fun scheduleReconnect(details: PlayerErrorDetails?) {
+        if (retryWaitJob?.isActive == true) return
+        if (retryCount >= MAX_RECONNECT_ATTEMPTS) {
+            showFatalError(details ?: bufferingTimeoutDetails(channel.url))
+            return
+        }
+
+        retryCount += 1
+        val attempt = retryCount
+        playerError = null
+        reconnectMessage = "Menyambung ulang… ($attempt/$MAX_RECONNECT_ATTEMPTS)"
+        Log.d(
+            "PlayerScreen",
+            "Menjadwalkan reconnect attempt $attempt/$MAX_RECONNECT_ATTEMPTS " +
+                "setelah ${retryDelayMs(attempt)} ms",
+        )
+        retryWaitJob = scope.launch {
+            delay(retryDelayMs(attempt))
+            retryWaitJob = null
+            Log.d("PlayerScreen", "Reconnect attempt $attempt/$MAX_RECONNECT_ATTEMPTS dijalankan")
+            loadCurrentMedia(seekToLive = true)
+        }
+    }
+
+    fun retryImmediatelyIfWaiting() {
+        val job = retryWaitJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+        retryWaitJob = null
+        Log.d("PlayerScreen", "Jaringan kembali, mencoba reconnect sekarang juga")
+        loadCurrentMedia(seekToLive = true)
+    }
+
+    fun manualRetry() {
+        cancelRetryWait()
+        retryCount = 0
+        reconnectMessage = null
+        playerError = null
+        pendingLiveSeek = false
+        showControls()
+        Log.d("PlayerScreen", "Coba lagi manual")
+        loadCurrentMedia(seekToLive = true)
+    }
+
+    fun handlePlayerError(details: PlayerErrorDetails) {
+        if (details.httpStatus in PERMANENT_HTTP_STATUSES) {
+            Log.w("PlayerScreen", "HTTP ${details.httpStatus} tidak di-retry otomatis")
+            showFatalError(details)
+            return
+        }
+        if (retryWaitJob?.isActive == true) return
+        if (retryCount >= MAX_RECONNECT_ATTEMPTS) {
+            showFatalError(details)
+        } else {
+            scheduleReconnect(details)
         }
     }
 
@@ -145,13 +265,33 @@ fun PlayerScreen(
                     "Error pemutaran: code=${details.errorCodeName}, status=${details.httpStatus}, " +
                         "host=${details.host}, penyebab=${details.cause}",
                 )
-                playerError = details
+                handlePlayerError(details)
             }
 
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
+            override fun onPlaybackStateChanged(state: Int) {
+                playbackState = state
+                if (state == Player.STATE_READY) {
                     playerError = null
+                    reconnectMessage = null
+                    if (pendingLiveSeek) {
+                        pendingLiveSeek = false
+                        if (exoPlayer.isCurrentMediaItemLive) {
+                            exoPlayer.seekToDefaultPosition()
+                            Log.d("PlayerScreen", "Live: lompat ke posisi live")
+                        }
+                    }
                 }
+            }
+
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val rotated = videoSize.unappliedRotationDegrees % 180 == 90
+                val width = if (rotated) videoSize.height else videoSize.width
+                val height = if (rotated) videoSize.width else videoSize.height
+                videoResolution = formatVideoResolution(width, height)
             }
         }
         exoPlayer.addListener(listener)
@@ -162,23 +302,15 @@ fun PlayerScreen(
 
     LaunchedEffect(exoPlayer, channel.id, channel.url, channel.userAgent, channel.referer) {
         Log.d("PlayerScreen", "Menyiapkan pemutaran channel id=${channel.id}, nama=${channel.name}")
+        cancelRetryWait()
+        retryCount = 0
+        reconnectMessage = null
         playerError = null
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setUserAgent(channel.userAgent ?: DEFAULT_PLAYER_USER_AGENT)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(20_000)
-        channel.referer?.let { referer ->
-            httpDataSourceFactory.setDefaultRequestProperties(mapOf("Referer" to referer))
-        }
-        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
-        val mediaSourceFactory = DefaultMediaSourceFactory(
-            dataSourceFactory,
-            DefaultExtractorsFactory(),
-        )
-        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(MediaItem.fromUri(channel.url)))
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
+        videoResolution = null
+        pendingLiveSeek = false
+        playbackState = Player.STATE_IDLE
+        isPlaying = false
+        loadCurrentMedia(seekToLive = false)
     }
 
     // Overlay nama channel dan tombol hilang otomatis setelah 4 detik.
@@ -189,14 +321,77 @@ fun PlayerScreen(
         }
     }
 
-    // Fokus diarahkan ke tombol saat overlay tampil, atau ke root saat overlay tersembunyi
-    // supaya tombol OK dan atas/bawah remote tetap tertangkap.
-    LaunchedEffect(controlsVisible) {
+    // Fokus diarahkan ke tombol Coba lagi saat error, ke tombol overlay saat tampil,
+    // atau ke root saat overlay tersembunyi.
+    val hasPlayerError = playerError != null
+    LaunchedEffect(controlsVisible, hasPlayerError) {
         withFrameNanos { }
-        if (controlsVisible) {
-            controlsFocusRequester.requestFocus()
-        } else {
-            rootFocusRequester.requestFocus()
+        when {
+            hasPlayerError -> errorRetryFocusRequester.requestFocus()
+            controlsVisible -> controlsFocusRequester.requestFocus()
+            else -> rootFocusRequester.requestFocus()
+        }
+    }
+
+    // Reset hitungan reconnect hanya setelah playback benar-benar stabil.
+    LaunchedEffect(playbackState, isPlaying, channel.id) {
+        if (playbackState == Player.STATE_READY && isPlaying) {
+            delay(STABLE_PLAYBACK_MS)
+            retryCount = 0
+            reconnectMessage = null
+            Log.d("PlayerScreen", "Playback stabil, hitungan reconnect direset")
+        }
+    }
+
+    // Deteksi buffering terus-menerus lebih dari 10 detik.
+    LaunchedEffect(exoPlayer, channel.id) {
+        var bufferingSince: Long? = null
+        while (true) {
+            delay(BUFFERING_POLL_MS)
+            val waitingRetry = retryWaitJob?.isActive == true
+            val buffering = exoPlayer.playbackState == Player.STATE_BUFFERING
+            if (buffering && playerError == null && !waitingRetry) {
+                val now = SystemClock.elapsedRealtime()
+                if (bufferingSince == null) {
+                    bufferingSince = now
+                } else if (now - bufferingSince >= BUFFERING_TIMEOUT_MS) {
+                    bufferingSince = null
+                    Log.d("PlayerScreen", "Buffering lebih dari 10 detik, coba reconnect")
+                    handlePlayerError(bufferingTimeoutDetails(channel.url))
+                }
+            } else {
+                bufferingSince = null
+            }
+        }
+    }
+
+    // Saat koneksi kembali, jangan tunggu jeda backoff: langsung coba lagi.
+    DisposableEffect(context, channel.id) {
+        val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val mainHandler = Handler(Looper.getMainLooper())
+        var disposed = false
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (disposed) return
+                mainHandler.post {
+                    if (!disposed) {
+                        retryImmediatelyIfWaiting()
+                    }
+                }
+            }
+        }
+        try {
+            connectivityManager?.registerDefaultNetworkCallback(callback)
+        } catch (e: Exception) {
+            Log.w("PlayerScreen", "Gagal mendaftarkan NetworkCallback", e)
+        }
+        onDispose {
+            disposed = true
+            try {
+                connectivityManager?.unregisterNetworkCallback(callback)
+            } catch (e: Exception) {
+                // Abaikan jika callback belum terdaftar.
+            }
         }
     }
 
@@ -234,7 +429,7 @@ fun PlayerScreen(
                         Key.DirectionCenter,
                         Key.Enter,
                         Key.NumPadEnter -> {
-                            if (!controlsVisible) {
+                            if (!controlsVisible && playerError == null) {
                                 showControls()
                                 true
                             } else {
@@ -304,6 +499,40 @@ fun PlayerScreen(
                     PlayerErrorRow(label = "Penyebab", value = error.cause)
                     PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
                     PlayerErrorRow(label = "Host", value = error.host)
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TvButton(
+                            text = "Coba lagi",
+                            onClick = { manualRetry() },
+                            modifier = Modifier.focusRequester(errorRetryFocusRequester),
+                            primary = true,
+                        )
+                    }
+                }
+            }
+
+            reconnectMessage?.let { message ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = if (controlsVisible) 72.dp else 18.dp)
+                        .background(Color(0xE6131823), RoundedCornerShape(TvDimens.CardRadius))
+                        .border(
+                            TvDimens.BorderWidth,
+                            IptvColors.Accent,
+                            RoundedCornerShape(TvDimens.CardRadius),
+                        )
+                        .padding(horizontal = 15.dp, vertical = 7.5.dp),
+                ) {
+                    Text(
+                        text = message,
+                        fontSize = TvDimens.BodyFontSize,
+                        fontWeight = FontWeight.Medium,
+                        color = IptvColors.TextPrimary,
+                    )
                 }
             }
 
@@ -332,6 +561,14 @@ fun PlayerScreen(
                         text = "${channel.category}  •  Channel $channelNumber dari $channelCount",
                         fontSize = TvDimens.HeaderSubtitleFontSize,
                         color = IptvColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = videoResolution ?: "Resolusi: —",
+                        fontSize = TvDimens.BodyFontSize,
+                        color = IptvColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -435,5 +672,24 @@ private fun PlayerErrorRow(
     }
 }
 
-private const val DEFAULT_PLAYER_USER_AGENT = "IptvPlayer/2.0"
+private fun retryDelayMs(attempt: Int): Long = when (attempt) {
+    1 -> 2_000L
+    2 -> 4_000L
+    else -> 8_000L
+}
+
+private fun bufferingTimeoutDetails(url: String): PlayerErrorDetails = PlayerErrorDetails(
+    errorCodeName = "ERROR_CODE_TIMEOUT",
+    cause = "Buffering lebih dari 10 detik",
+    httpStatus = null,
+    host = extractHost(url),
+)
+
+private val PERMANENT_HTTP_STATUSES = setOf(401, 403, 404)
+
+private const val MAX_RECONNECT_ATTEMPTS = 5
+private const val BUFFERING_TIMEOUT_MS = 10_000L
+private const val BUFFERING_POLL_MS = 500L
+private const val STABLE_PLAYBACK_MS = 10_000L
 private const val OVERLAY_AUTO_HIDE_MS = 4_000L
+private const val DEFAULT_PLAYER_USER_AGENT = "IptvPlayer/2.0"
