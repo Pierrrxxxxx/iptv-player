@@ -9,6 +9,7 @@ import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.json.jsonb
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.Database as ExposedDatabase
 
 object OwnersTable : Table("owners") {
     val id = uuid("id")
@@ -74,5 +75,6 @@ fun createDatabase(config: AppConfig): Database {
         .locations("classpath:db/migration")
         .load()
         .migrate()
+    ExposedDatabase.connect(dataSource)
     return Database(dataSource)
 }
