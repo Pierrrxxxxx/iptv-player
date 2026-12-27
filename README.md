@@ -1,6 +1,6 @@
 # IPTV Player
 
-**Pemutar IPTV native yang ringan untuk Android TV dan HP — APK rilisnya cuma sekitar 2 MB.**
+**Pemutar IPTV native yang ringan untuk Android TV dan HP — APK rilisnya sekitar 2 MB.**
 
 <p align="center">
   <a href="https://github.com/Pierrrxxxxx/iptv-player/releases">
@@ -23,11 +23,10 @@
 
 ## Kenapa ringan?
 
-- **APK release ±2 MB** — `app-release.apk` rilis `v0.2.0-alpha` berukuran 2,03 MB.
-- **Native Kotlin + Jetpack Compose for TV**, tanpa WebView dan tanpa SDK iklan/analytics.
+- **APK release ±2 MB** — native Kotlin + Compose for TV, tanpa WebView dan tanpa SDK iklan/analytics.
 - **Codec bawaan Android lewat Media3 ExoPlayer**, tanpa library FFmpeg/native besar.
 - **R8 minify + resource shrinking** aktif di build release.
-- **Playlist tidak dibundel**: APK hanya menyimpan URL playlist yang kamu masukkan sendiri di perangkat.
+- **Playlist tidak dibundel**: APK hanya menyimpan URL playlist dan sesi server yang dimasukkan sendiri di perangkat.
 
 ## Fitur
 
@@ -41,44 +40,67 @@
 | Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
 | Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dipakai saat `tvg-logo` kosong/gagal; logo channel dimuat dengan Coil (Fit, cache memori + disk, decode sesuai ukuran kartu). |
 | Favorit lokal | Tahan **OK** remote atau tahan sentuh pada kartu; disimpan lokal, muncul di kategori `★ Favorit`, dan diurutkan paling atas di kategorinya. |
+| Server & pairing TV | Pairing device flow dengan kode pendek dari panel owner, token device yang bisa dicabut, dan sinkronisasi setting playlist dari server tiap 60 detik. Salinan lokal tetap dipakai saat server mati; playlist lokal yang ditambah sendiri tidak dihapus. |
+| Error yang jelas | Error pairing/sinkron menampilkan nama class exception dan kode HTTP di UI dan Logcat tanpa mencetak token. Overlay pemutar menampilkan kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
 | Pemutar immersive | Fullscreen landscape, status/navigation bar disembunyikan, layar tetap menyala selama memutar. |
 | Overlay auto-hide | Nama channel, resolusi video, dan tombol hilang setelah 4 detik; ketuk layar atau tekan OK untuk menampilkan lagi. |
-| Resolusi video | Ditampilkan di overlay, contoh `1920x1080 · FHD`, dan ikut berubah saat kualitas stream berubah. |
-| Ukuran video | Tombol `Fit`, `Zoom`, `Stretch` (default `Fit`), pilihan disimpan di perangkat. |
+| Resolusi & ukuran video | Resolusi ditampilkan di overlay (`1920x1080 · FHD`); tombol `Fit`, `Zoom`, `Stretch` (default `Fit`), pilihan disimpan di perangkat. |
 | Auto reconnect | Saat error jaringan/stream putus/buffering >10 detik: coba ulang dengan jeda 2, 4, 8 detik, maksimal 5 kali; langsung coba lagi saat koneksi kembali; live kembali ke posisi live. HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol **Coba lagi**. |
-| Error yang jelas | Overlay error menampilkan nama kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
 | Update dari app | Tombol `Cek update` membaca daftar GitHub Releases (termasuk pre-release), membandingkan versi, menampilkan dialog, mengunduh APK dengan progress, lalu membuka installer lewat FileProvider; Android 8+ meminta izin `REQUEST_INSTALL_PACKAGES`. |
-| Pengaturan | Satu tombol **Pengaturan** di sidebar membuka panel berisi Kelola Playlist, Kelola Kategori, Ubah URL, dan Cek update; Back menutup panel dan mengembalikan fokus ke tombol. |
+| Pengaturan | Satu tombol **Pengaturan** di sidebar membuka panel berisi Kelola Playlist, Kelola Kategori, Ubah URL, Server & Pairing TV, dan Cek update; Back menutup panel dan mengembalikan fokus ke tombol. |
 | Remote & sentuh | Semua tombol dan kartu memakai `Modifier.clickable` native; fokus remote terlihat jelas dan tetap bisa disentuh di HP. |
-| Launcher | Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dan launcher HP (`LAUNCHER`). |
+| Launcher | Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dan launcher HP (`LAUNCHER`), dengan ikon dan banner TV kustom. |
 
 ## Cara install
 
-APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Rilis terbaru saat ini adalah **`v0.3.1-alpha`** (pre-release).
+APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Versi aplikasi saat ini **1.0.0**; APK release bertanda tangan juga diunggah sebagai artifact GitHub Actions saat `main` di-build. Tag rilis `v1.0.0` belum dibuat.
 
 ### Android TV
 
-1. Unduh `app-release.apk` dari halaman Releases (bisa lewat browser TV, aplikasi Downloader, atau salin lewat USB/jaringan).
+1. Unduh `app-release.apk` dari halaman Releases, artifact GitHub Actions, atau salin lewat USB/jaringan.
 2. Aktifkan izin **Install unknown apps** untuk aplikasi yang dipakai membuka APK.
 3. Buka APK dan pilih **Install**.
 4. Jalankan **IPTV Player** dari launcher Android TV; aplikasi muncul dengan banner TV.
 
 ### HP Android
 
-1. Unduh `app-release.apk` dari halaman Releases.
+1. Unduh `app-release.apk` dari halaman Releases atau artifact GitHub Actions.
 2. Izinkan **Install unknown apps** untuk browser/file manager saat diminta.
 3. Buka APK, install, lalu buka **IPTV Player**.
 4. Aplikasi berjalan landscape; semua kontrol bisa disentuh dan juga mendukung D-pad.
 
-> Butuh **Android 7.0+ (API 24)**. Kalau sebelumnya pernah memasang APK dari build lama dengan kunci signing berbeda, uninstall dulu sebelum memasang APK dari CI.
+> Butuh **Android 7.0+ (API 24)**. Sertifikat Let's Encrypt dibantu trust anchor `ISRG Root X1` bawaan app agar server tetap bisa diakses di Android 7.0. Jangan memasang APK dari signing key berbeda di atas instalasi lama; uninstall dulu bila perlu.
 
-## Cara pakai
+## Cara memasang server
 
-1. Buka aplikasi, masukkan URL playlist M3U/M3U8, lalu tekan **Simpan & Muat**.
-2. Pilih kategori di sidebar, pilih channel, dan tekan **OK** atau sentuh kartunya untuk memutar.
-3. Untuk mengganti playlist, tekan **Ubah URL** di sidebar.
+Server Ktor + Postgres ada di direktori [`server/`](server/README.md). Image siap pakai:
 
-### Tombol remote
+```text
+ghcr.io/pierrrxxxxx/iptv-player-server:tahap1
+```
+
+Image hanya di-build dan di-push oleh GitHub Actions dari branch `main`; tag `:tahap1` dipertahankan agar deployment Altare tidak putus.
+
+Ringkasan deploy ke Altare:
+
+1. Buat database **Postgres 17** (TLS) di Altare.
+2. Buat **Docker App** dengan image `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1`, port `8080`, health check `/healthz`.
+3. Attach database ke app sehingga Altare mengisi `DATABASE_URL` (dan `PG*`).
+4. Isi variables: `OWNER_USERNAME`, `OWNER_PASSWORD_HASH` (hash bcrypt), `SESSION_SECRET` (minimal 32 karakter), opsional `PAIRING_TTL_SECONDS`.
+5. Buka `https://<nama-app>.go.altare.global/healthz` sampai `ok`, lalu login panel owner di `/login`.
+
+Detail environment, generate hash password, endpoint, dan test lokal ada di [`server/README.md`](server/README.md). Jangan pernah commit `.env`, password, token, atau keystore.
+
+## Cara pairing TV
+
+1. Di TV buka **Pengaturan → Server & Pairing TV**.
+2. Isi URL server HTTPS (contoh `https://<nama-app>.go.altare.global`), isi nama TV, lalu pilih **Mulai Pairing**.
+3. TV menampilkan kode pairing pendek (berlaku ±5 menit).
+4. Di browser buka panel owner `https://<nama-app>.go.altare.global/`, login, lalu setujui atau tolak kode tersebut.
+5. TV melakukan polling; setelah disetujui, token device disimpan di perangkat dan playlist dari server mulai disinkronkan.
+6. Untuk memutus akses, cabut device di panel owner atau pilih **Lepas pairing di TV ini**. Jika token dicabut, TV meminta pairing ulang.
+
+## Tombol remote
 
 | Layar | Tombol | Aksi |
 |---|---|---|
@@ -99,21 +121,25 @@ APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-pl
 - **Bahasa:** Kotlin 2.0.21
 - **UI:** Jetpack Compose for TV (`androidx.tv:tv-material` 1.0.1, Compose BOM 2024.12.01)
 - **Pemutar:** Media3 ExoPlayer 1.5.1 + HLS + DASH + extractor progressive/MPEG-TS
-- **Lainnya:** Kotlin Coroutines, `SharedPreferences` untuk playlist/favorit/ukuran video
-- **Android:** `minSdk 24` (Android 7.0), `targetSdk 35`, `usesCleartextTraffic` aktif
-- **Build:** Gradle 8.9, Android Gradle Plugin 8.7.3, JDK 17, R8 + resource shrinking untuk release
+- **Server:** Ktor + Exposed + Flyway + PostgreSQL (modul `server`)
+- **Lainnya:** Kotlin Coroutines, `SharedPreferences` untuk playlist/favorit/ukuran video/sesi server
+- **Android:** `minSdk 24` (Android 7.0), `targetSdk 35`, `usesCleartextTraffic` aktif untuk stream playlist
+- **Build:** Gradle 8.9, Android Gradle Plugin 8.7.3, JDK 17, R8 minify + resource shrinking untuk release
 
 ## Build lewat GitHub Actions
 
-Workflow ada di [`.github/workflows/build-debug.yml`](.github/workflows/build-debug.yml):
+Workflow utama ada di [`.github/workflows/build-debug.yml`](.github/workflows/build-debug.yml) dan [`.github/workflows/server.yml`](.github/workflows/server.yml):
 
 | Trigger | Job | Hasil |
 |---|---|---|
-| Push ke `main`, pull request, atau manual | `build-debug` | Menjalankan unit test, membangun `app-debug.apk`, upload artifact `iptv-player-debug-apk` |
-| Push tag `v*` | `build-release` | Menjalankan unit test, membangun release R8 bertanda tangan, upload artifact `iptv-player-release-apk`, lalu membuat **GitHub Release** dengan `app-release.apk` terlampir |
+| Push ke `main` | `build-debug` | Test + `app-debug.apk`, upload artifact `iptv-player-debug-apk` |
+| Push ke `main` | `build-release` | Test + `app-release.apk` R8 bertanda tangan, verifikasi sertifikat sama dengan rilis alpha, upload artifact `iptv-player-release-apk` |
+| Push ke `main` | `test-server` + `build-and-push` | Test server + publish image `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1` |
+| Push branch lain / PR | `build-debug` + `test-server` | Test dan artifact debug; image server tidak di-push |
+| Push tag `v*` | `build-release` | Artifact release + **GitHub Release** dengan `app-release.apk` terlampir (tag mengandung `alpha`/`beta` otomatis pre-release) |
 
-- Tag yang mengandung `alpha` atau `beta` otomatis ditandai **pre-release**.
-- Signing memakai keystore yang sama untuk debug dan release; kredensial hanya disimpan di GitHub Secrets: `DEBUG_KEYSTORE_BASE64`, `DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`.
+- Signing debug dan release memakai keystore yang sama dengan rilis alpha, disimpan hanya di GitHub Secrets: `DEBUG_KEYSTORE_BASE64`, `DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`.
+- Workflow release memverifikasi SHA-256 sertifikat publik APK terhadap sertifikat rilis alpha sebelum artifact diunggah.
 - Tidak ada keystore, password, atau secret yang disimpan di repo.
 
 Contoh build lokal (butuh JDK 17 dan Android SDK):
@@ -123,7 +149,7 @@ Contoh build lokal (butuh JDK 17 dan Android SDK):
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
-Untuk release bertanda tangan di lokal, set environment variable `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD`, dan `DEBUG_KEY_ALIAS`; tanpa itu build lokal memakai debug keystore mesin setempat.
+Untuk release bertanda tangan di lokal, set environment variable `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD`, dan `DEBUG_KEY_ALIAS`; tanpa itu build lokal tidak memakai keystore CI.
 
 ## Roadmap
 

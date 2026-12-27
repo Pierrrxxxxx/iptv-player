@@ -70,8 +70,8 @@ jobs:
           if-no-files-found: error
 
   build-release:
-    name: Build release APK and publish GitHub Release
-    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    name: Build release APK (publish GitHub Release on v* tag)
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -117,6 +117,16 @@ jobs:
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
         run: ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
 
+      - name: Verify release APK is signed with the same keystore as alpha
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          CERT="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          echo "Release signing certificate SHA-256: $CERT"
+          # SHA-256 sertifikat publik APK rilis alpha v0.3.1-alpha (bukan rahasia).
+          test "$CERT" = "0994bcf5c3e1476aefac6c0c0c54a9bbc42c0d7261d90598f7c370ff81b1eee8"
+
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -125,6 +135,7 @@ jobs:
           if-no-files-found: error
 
       - name: Detect prerelease
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         id: release_meta
         run: |
           TAG_LC="${GITHUB_REF_NAME,,}"
@@ -135,6 +146,7 @@ jobs:
           fi
 
       - name: Create GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}

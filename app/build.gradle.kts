@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.iptvplayer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.3.1-alpha"
+        versionCode = 7
+        versionName = "1.0.0"
     }
 
     signingConfigs {
@@ -47,6 +47,7 @@ android {
             }
         }
         release {
+            // Sama dengan keystore rilis alpha (GitHub Secrets DEBUG_KEYSTORE_*).
             if (ciDebugKeystorePath != null) {
                 signingConfig = signingConfigs.getByName("ciDebug")
             }

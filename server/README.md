@@ -62,7 +62,13 @@ Test membutuhkan `TEST_DATABASE_URL`; tanpa itu test di-skip.
 ## Deploy ke Altare
 
 1. **Database.** Di console Altare buka Storage → Postgres → Create database (PostgreSQL 17, TLS). Salin connection string atau biarkan Attach yang mengisi.
-2. **Image.** Build dan push image linux/amd64 ke registry yang bisa diakses Altare (misalnya GHCR):
+2. **Image.** GitHub Actions membangun dan mem-push image linux/amd64 dari branch `main` ke GHCR dengan tag `tahap1` (tag dipertahankan agar deployment Altare tetap jalan):
+
+   ```text
+   ghcr.io/pierrrxxxxx/iptv-player-server:tahap1
+   ```
+
+   Branch lain hanya menjalankan test server dan tidak mem-push image. Untuk build lokal:
 
    ```sh
    docker build --platform linux/amd64 -t ghcr.io/USER/iptv-server:latest server/
