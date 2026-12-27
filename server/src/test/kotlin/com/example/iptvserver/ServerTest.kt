@@ -62,6 +62,8 @@ class ServerTest {
         clock: () -> Long = { System.currentTimeMillis() },
         block: suspend ApplicationTestBuilder.(AppDependencies) -> Unit,
     ) {
+        // Run Flyway migrations once before the first truncate.
+        createDatabase(config).close()
         resetDatabase(config)
         val deps = buildDependencies(config, clock)
         try {
@@ -196,7 +198,7 @@ class ServerTest {
     }
 
     @Test
-    fun expiredPairingCodeCannotBeApprovedOrPolled() = withServer(dbConfig(ttlSeconds = 60)) {
+    fun expiredPairingCodeCannotBeApprovedOrPolled() {
         var now = 1_700_000_000_000L
         val config = dbConfig(clock = { now }, ttlSeconds = 60)
         withServer(config, { now }) {
