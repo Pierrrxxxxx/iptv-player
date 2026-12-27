@@ -1,6 +1,7 @@
 package com.example.iptvplayer
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ServerSyncState(
     val paired: Boolean = false,
@@ -86,10 +88,10 @@ internal class ServerSyncManager private constructor(context: Context) {
         }
     }
 
-    internal suspend fun syncOnce() {
+    internal suspend fun syncOnce() = withContext(Dispatchers.IO) {
         val token = storage.getDeviceToken()
         val serverUrl = storage.getServerUrl()
-        if (token.isNullOrBlank() || serverUrl.isNullOrBlank()) return
+        if (token.isNullOrBlank() || serverUrl.isNullOrBlank()) return@withContext
         try {
             val result = client.fetchSettings(serverUrl, token, storage.getSettingsVersion())
             when (result) {
@@ -123,24 +125,20 @@ internal class ServerSyncManager private constructor(context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: ServerUnauthorizedException) {
+            Log.w("ServerSyncManager", "Sinkron gagal: HTTP 401, token device dicabut/ditolak.")
             storage.clearDeviceToken()
             loopJob?.cancel()
             loopJob = null
             _state.value = initialState().copy(paired = false, revoked = true, lastError = null)
-        } catch (e: ServerException) {
-            // Offline or server down: keep local playlists and token, retry next cycle.
-            _state.value = _state.value.copy(
-                paired = true,
-                serverUrl = serverUrl,
-                version = storage.getSettingsVersion(),
-                lastError = e.message,
-            )
         } catch (e: Exception) {
+            // Offline or server down: keep local playlists and token, retry next cycle.
+            val message = formatServerFailure("Sinkron gagal", e)
+            Log.w("ServerSyncManager", message)
             _state.value = _state.value.copy(
                 paired = true,
                 serverUrl = serverUrl,
                 version = storage.getSettingsVersion(),
-                lastError = "Sinkron gagal: ${e.message ?: "kesalahan tidak dikenal"}",
+                lastError = message,
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.example.iptvplayer
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,10 +113,10 @@ internal fun ServerScreen(
                 pairingState = PairingUiState.Error("Kode pairing kedaluwarsa. Mulai pairing lagi.")
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: ServerException) {
-                pairingState = PairingUiState.Error(e.message ?: "Pairing gagal.")
             } catch (e: Exception) {
-                pairingState = PairingUiState.Error("Pairing gagal: ${e.message ?: "kesalahan tidak dikenal"}")
+                val message = formatServerFailure("Pairing gagal", e)
+                Log.w("ServerScreen", message)
+                pairingState = PairingUiState.Error(message)
             }
         }
     }

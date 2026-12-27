@@ -3,10 +3,63 @@ package com.example.iptvplayer
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-internal class ServerException(message: String) : Exception(message)
-internal class ServerUnauthorizedException : Exception("Token device tidak valid atau sudah dicabut.")
+internal open class ServerException(
+    message: String,
+    val httpStatus: Int? = null,
+    val exceptionClass: String = "ServerException",
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+internal class ServerUnauthorizedException : ServerException(
+    message = "Token device tidak valid atau sudah dicabut.",
+    httpStatus = 401,
+    exceptionClass = "ServerUnauthorizedException",
+)
+
+internal data class ServerFailureInfo(
+    val exceptionClass: String,
+    val httpStatus: Int?,
+    val message: String,
+)
+
+private val bearerTokenPattern = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+""")
+
+internal fun sanitizeServerErrorText(text: String): String =
+    bearerTokenPattern.replace(text, "Bearer <redacted>")
+
+internal fun Throwable.errorClassName(): String =
+    javaClass.simpleName.ifBlank { javaClass.name }
+
+internal fun Throwable.toServerFailureInfo(): ServerFailureInfo {
+    var current: Throwable? = this
+    var server: ServerException? = null
+    while (current != null) {
+        if (current is ServerException) {
+            server = current
+            break
+        }
+        current = current.cause
+    }
+    val className = server?.exceptionClass?.takeIf { it.isNotBlank() } ?: errorClassName()
+    val text = sanitizeServerErrorText(message.orEmpty().trim())
+        .ifBlank { "kesalahan tidak dikenal" }
+    return ServerFailureInfo(
+        exceptionClass = className,
+        httpStatus = server?.httpStatus,
+        message = text,
+    )
+}
+
+internal fun formatServerFailure(prefix: String, error: Throwable): String {
+    val info = error.toServerFailureInfo()
+    val http = info.httpStatus?.let { "HTTP $it" } ?: "HTTP -"
+    return "$prefix: ${info.exceptionClass} ($http) - ${info.message}"
+}
 
 internal data class PairStartInfo(
     val deviceCode: String,
@@ -27,8 +80,10 @@ internal sealed interface SettingsFetchResult {
     data class Updated(val settings: ServerSettings, val rawJson: String) : SettingsFetchResult
 }
 
-internal class ServerClient {
-    fun startPair(serverUrl: String, deviceName: String): PairStartInfo {
+internal class ServerClient(
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    suspend fun startPair(serverUrl: String, deviceName: String): PairStartInfo = withContext(ioDispatcher) {
         val base = requireHttpsBase(serverUrl)
         val body = JSONObject().put("deviceName", deviceName).toString()
         val response = request(
@@ -38,19 +93,21 @@ internal class ServerClient {
             token = null,
         )
         if (response.status != 200) {
-            throw ServerException(errorMessage(response, "Gagal memulai pairing (HTTP ${response.status})."))
+            throw ServerException(
+                errorMessage(response, "Gagal memulai pairing."),
+                httpStatus = response.status,
+            )
         }
-        val json = try {
-            JSONObject(response.body)
-        } catch (e: Exception) {
-            throw ServerException("Balasan server tidak valid.")
-        }
+        val json = parseResponseJson(response)
         val deviceCode = json.optString("deviceCode")
         val userCode = json.optString("userCode")
         if (deviceCode.isBlank() || userCode.isBlank()) {
-            throw ServerException("Balasan pairing dari server tidak lengkap.")
+            throw ServerException(
+                "Balasan pairing dari server tidak lengkap.",
+                httpStatus = response.status,
+            )
         }
-        return PairStartInfo(
+        PairStartInfo(
             deviceCode = deviceCode,
             userCode = userCode,
             expiresInSeconds = json.optLong("expiresInSeconds", 300L),
@@ -58,7 +115,7 @@ internal class ServerClient {
         )
     }
 
-    fun pollPair(serverUrl: String, deviceCode: String): PairPollOutcome {
+    suspend fun pollPair(serverUrl: String, deviceCode: String): PairPollOutcome = withContext(ioDispatcher) {
         val base = requireHttpsBase(serverUrl)
         val body = JSONObject().put("deviceCode", deviceCode).toString()
         val response = request(
@@ -67,52 +124,72 @@ internal class ServerClient {
             body = body,
             token = null,
         )
-        val json = try {
-            JSONObject(response.body)
-        } catch (e: Exception) {
-            throw ServerException("Balasan server tidak valid.")
-        }
+        val json = parseResponseJson(response)
         if (response.status == 200) {
-            return when (json.optString("status")) {
+            when (json.optString("status")) {
                 "pending" -> PairPollOutcome.Pending
                 "approved" -> {
                     val token = json.optString("deviceToken")
                     val deviceId = json.optString("deviceId")
                     if (token.isBlank() || deviceId.isBlank()) {
-                        throw ServerException("Token device tidak ada di balasan server.")
+                        throw ServerException(
+                            "Token device tidak ada di balasan server.",
+                            httpStatus = response.status,
+                        )
                     }
                     PairPollOutcome.Approved(token, deviceId)
                 }
                 else -> PairPollOutcome.Denied("invalid_response")
             }
-        }
-        val error = json.optString("error")
-        return when (error) {
-            "expired_token", "already_used" -> PairPollOutcome.Expired(error)
-            "access_denied" -> PairPollOutcome.Denied(error)
-            "invalid_device_code" -> PairPollOutcome.Denied(error)
-            else -> throw ServerException(errorMessage(response, "Polling pairing gagal (HTTP ${response.status})."))
+        } else {
+            val error = json.optString("error")
+            when (error) {
+                "expired_token", "already_used" -> PairPollOutcome.Expired(error)
+                "access_denied" -> PairPollOutcome.Denied(error)
+                "invalid_device_code" -> PairPollOutcome.Denied(error)
+                else -> throw ServerException(
+                    errorMessage(response, "Polling pairing gagal."),
+                    httpStatus = response.status,
+                )
+            }
         }
     }
 
-    fun fetchSettings(serverUrl: String, token: String, knownVersion: Int): SettingsFetchResult {
-        val base = requireHttpsBase(serverUrl)
-        val url = if (knownVersion > 0) {
-            "$base/api/device/settings?version=$knownVersion"
-        } else {
-            "$base/api/device/settings"
-        }
-        val response = request(method = "GET", url = url, body = null, token = token)
-        return when (response.status) {
-            304 -> SettingsFetchResult.NotModified
-            401 -> throw ServerUnauthorizedException()
-            200 -> {
-                val parsed = parseServerSettings(response.body)
-                    ?: throw ServerException("Format setting dari server tidak valid.")
-                SettingsFetchResult.Updated(parsed, response.body)
+    suspend fun fetchSettings(serverUrl: String, token: String, knownVersion: Int): SettingsFetchResult =
+        withContext(ioDispatcher) {
+            val base = requireHttpsBase(serverUrl)
+            val url = if (knownVersion > 0) {
+                "$base/api/device/settings?version=$knownVersion"
+            } else {
+                "$base/api/device/settings"
             }
-            else -> throw ServerException(errorMessage(response, "Gagal mengambil setting (HTTP ${response.status})."))
+            val response = request(method = "GET", url = url, body = null, token = token)
+            when (response.status) {
+                304 -> SettingsFetchResult.NotModified
+                401 -> throw ServerUnauthorizedException()
+                200 -> {
+                    val parsed = parseServerSettings(response.body)
+                        ?: throw ServerException(
+                            "Format setting dari server tidak valid.",
+                            httpStatus = response.status,
+                        )
+                    SettingsFetchResult.Updated(parsed, response.body)
+                }
+                else -> throw ServerException(
+                    errorMessage(response, "Gagal mengambil setting."),
+                    httpStatus = response.status,
+                )
+            }
         }
+
+    private fun parseResponseJson(response: HttpResponse): JSONObject = try {
+        JSONObject(response.body)
+    } catch (e: Exception) {
+        throw ServerException(
+            "Balasan server tidak valid.",
+            httpStatus = response.status,
+            cause = e,
+        )
     }
 
     private fun requireHttpsBase(serverUrl: String): String {
@@ -135,7 +212,11 @@ internal class ServerClient {
         val connection = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (e: Exception) {
-            throw ServerException("URL server tidak valid.")
+            throw ServerException(
+                "URL server tidak valid.",
+                exceptionClass = e.errorClassName(),
+                cause = e,
+            )
         }
         connection.requestMethod = method
         connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -171,7 +252,17 @@ internal class ServerClient {
         } catch (e: ServerException) {
             throw e
         } catch (e: IOException) {
-            throw ServerException("Tidak dapat terhubung ke server. Periksa URL dan koneksi.")
+            throw ServerException(
+                "Tidak dapat terhubung ke server. Periksa URL dan koneksi.",
+                exceptionClass = e.errorClassName(),
+                cause = e,
+            )
+        } catch (e: RuntimeException) {
+            throw ServerException(
+                "Permintaan ke server gagal.",
+                exceptionClass = e.errorClassName(),
+                cause = e,
+            )
         } finally {
             connection.disconnect()
         }
