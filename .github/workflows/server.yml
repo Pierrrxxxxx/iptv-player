@@ -1,0 +1,54 @@
+name: Test Server
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-server:
+    name: Test Ktor server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: iptv
+          POSTGRES_PASSWORD: iptv
+          POSTGRES_DB: iptv_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U iptv -d iptv_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run server tests
+        working-directory: server
+        env:
+          TEST_DATABASE_URL: postgresql://iptv:iptv@localhost:5432/iptv_test
+        run: ./gradlew test --no-daemon --stacktrace

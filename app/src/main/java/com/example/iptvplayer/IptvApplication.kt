@@ -11,6 +11,11 @@ import coil.memory.MemoryCache
  * Cache disk dibatasi agar tetap ringan di TV box.
  */
 class IptvApplication : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        ServerSyncManager.get(this).ensureStarted()
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .memoryCache {

@@ -67,6 +67,7 @@ internal fun PlaylistFormScreen(
     submitLabel: String,
     focusResetKey: Int,
     onCheckUpdate: () -> Unit,
+    onOpenServer: () -> Unit,
     onNameChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -192,6 +193,11 @@ internal fun PlaylistFormScreen(
                             onClick = { if (!isLoading) onCheckUpdate() },
                             enabled = !isLoading,
                         )
+                        TvButton(
+                            text = "Server",
+                            onClick = { if (!isLoading) onOpenServer() },
+                            enabled = !isLoading,
+                        )
                     }
                 }
                 Spacer(Modifier.height(15.dp))
@@ -281,6 +287,7 @@ internal fun PlaylistManagerScreen(
     onRename: (PlaylistSource) -> Unit,
     onEditUrl: (PlaylistSource) -> Unit,
     onDelete: (PlaylistSource) -> Unit,
+    onOpenServer: () -> Unit,
     onBack: () -> Unit,
 ) {
     val addFocusRequester = remember { FocusRequester() }
@@ -337,6 +344,10 @@ internal fun PlaylistManagerScreen(
                             onClick = onAdd,
                             modifier = Modifier.focusRequester(addFocusRequester),
                             primary = true,
+                        )
+                        TvButton(
+                            text = "Server",
+                            onClick = onOpenServer,
                         )
                         TvButton(
                             text = "Kembali",

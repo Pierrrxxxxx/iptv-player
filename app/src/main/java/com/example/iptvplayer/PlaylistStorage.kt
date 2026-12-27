@@ -180,6 +180,73 @@ class PlaylistStorage(context: Context) {
             .apply()
     }
 
+    fun getServerUrl(): String? = preferences.getString(KEY_SERVER_URL, null)
+
+    fun getDeviceToken(): String? = preferences.getString(KEY_DEVICE_TOKEN, null)
+
+    fun getDeviceId(): String? = preferences.getString(KEY_DEVICE_ID, null)
+
+    fun saveDeviceSession(serverUrl: String, token: String, deviceId: String) {
+        preferences.edit()
+            .putString(KEY_SERVER_URL, normalizeServerUrl(serverUrl))
+            .putString(KEY_DEVICE_TOKEN, token)
+            .putString(KEY_DEVICE_ID, deviceId)
+            .putInt(KEY_SETTINGS_VERSION, 0)
+            .apply()
+    }
+
+    fun clearDeviceToken() {
+        preferences.edit()
+            .remove(KEY_DEVICE_TOKEN)
+            .remove(KEY_DEVICE_ID)
+            .apply()
+    }
+
+    fun getSettingsVersion(): Int = preferences.getInt(KEY_SETTINGS_VERSION, 0)
+
+    fun getLastSettingsJson(): String? = preferences.getString(KEY_LAST_SETTINGS_JSON, null)
+
+    fun getManagedPlaylistIds(): Set<String> =
+        preferences.getStringSet(KEY_MANAGED_PLAYLIST_IDS, emptySet())?.toSet().orEmpty()
+
+    /**
+     * Applies server playlists while keeping local-only playlists untouched. Only playlists
+     * previously delivered by the server are updated or removed by this call.
+     */
+    fun applyServerPlaylists(serverPlaylists: List<ServerPlaylist>, version: Int, snapshotJson: String?): ServerPlaylistMerge {
+        val merge = mergeServerPlaylists(
+            local = getPlaylists(),
+            previouslyManagedIds = getManagedPlaylistIds(),
+            server = serverPlaylists,
+        )
+        savePlaylists(merge.playlists)
+        if (merge.removedIds.isNotEmpty()) {
+            val editor = preferences.edit()
+            for (removedId in merge.removedIds) {
+                editor.remove(favoritePreferencesKey(removedId))
+                editor.remove(hiddenCategoriesPreferencesKey(removedId))
+            }
+            editor.apply()
+        }
+        val activeId = preferences.getString(KEY_ACTIVE_PLAYLIST_ID, null)
+        if (activeId == null || merge.playlists.none { it.id == activeId }) {
+            val next = merge.playlists.firstOrNull()
+            if (next != null) {
+                setActivePlaylist(next.id)
+            } else {
+                preferences.edit().remove(KEY_ACTIVE_PLAYLIST_ID).apply()
+            }
+        }
+        preferences.edit()
+            .putStringSet(KEY_MANAGED_PLAYLIST_IDS, merge.managedIds)
+            .putInt(KEY_SETTINGS_VERSION, version)
+            .apply {
+                if (snapshotJson != null) putString(KEY_LAST_SETTINGS_JSON, snapshotJson)
+            }
+            .apply()
+        return merge
+    }
+
     private fun favoritePreferencesKey(playlistId: String): String =
         "$KEY_FAVORITE_CHANNELS_PREFIX$playlistId"
 
@@ -206,5 +273,12 @@ class PlaylistStorage(context: Context) {
         // Key lama sebelum dukungan multi-playlist; dipakai untuk migrasi otomatis.
         const val KEY_LEGACY_PLAYLIST_URL = "playlist_url"
         const val KEY_LEGACY_FAVORITE_CHANNELS = "favorite_channels"
+
+        const val KEY_SERVER_URL = "server_url"
+        const val KEY_DEVICE_TOKEN = "device_token"
+        const val KEY_DEVICE_ID = "device_id"
+        const val KEY_SETTINGS_VERSION = "settings_version"
+        const val KEY_MANAGED_PLAYLIST_IDS = "managed_playlist_ids"
+        const val KEY_LAST_SETTINGS_JSON = "last_settings_json"
     }
 }

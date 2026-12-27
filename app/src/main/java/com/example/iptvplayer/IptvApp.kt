@@ -90,6 +90,7 @@ private enum class AppScreen {
     Player,
     Playlists,
     Categories,
+    Server,
 }
 
 @Composable
@@ -404,6 +405,20 @@ fun IptvApp(storage: PlaylistStorage) {
         rootView.context.findActivity()?.enableImmersiveMode()
     }
 
+    val syncManager = remember { ServerSyncManager.get(context) }
+    LaunchedEffect(Unit) {
+        syncManager.playlistUpdates.collect {
+            val updatedPlaylists = storage.getPlaylists()
+            val updatedActive = storage.getActivePlaylist()
+            playlists = updatedPlaylists
+            activePlaylist = updatedActive
+            activePlaylistId = updatedActive?.id
+            if (updatedActive != null && updatedActive.url != savedUrl && screen != AppScreen.Server) {
+                loadPlaylist(updatedActive)
+            }
+        }
+    }
+
     BackHandler(enabled = screen == AppScreen.Setup && playlists.isNotEmpty()) {
         formError = null
         screen = formReturnScreen
@@ -415,6 +430,10 @@ fun IptvApp(storage: PlaylistStorage) {
 
     BackHandler(enabled = screen == AppScreen.Categories) {
         screen = AppScreen.Browser
+    }
+
+    BackHandler(enabled = screen == AppScreen.Server) {
+        screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup
     }
 
     BackHandler(enabled = updateState !is UpdateUiState.Hidden) {
@@ -434,6 +453,7 @@ fun IptvApp(storage: PlaylistStorage) {
             submitLabel = if (editingPlaylistId == null) "Tambah & Simpan" else "Simpan",
             focusResetKey = focusResetKey,
             onCheckUpdate = { startUpdateCheck() },
+            onOpenServer = { screen = AppScreen.Server },
             onNameChange = {
                 formName = it
                 if (formError != null) formError = null
@@ -457,9 +477,15 @@ fun IptvApp(storage: PlaylistStorage) {
             onRename = { openEditPlaylist(it, PlaylistFormField.Name, AppScreen.Playlists) },
             onEditUrl = { openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Playlists) },
             onDelete = { deletePlaylist(it) },
+            onOpenServer = { screen = AppScreen.Server },
             onBack = {
                 screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup
             },
+        )
+
+        AppScreen.Server -> ServerScreen(
+            storage = storage,
+            onBack = { screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup },
         )
 
         AppScreen.Categories -> {
@@ -538,6 +564,7 @@ fun IptvApp(storage: PlaylistStorage) {
                     },
                     onManagePlaylists = { screen = AppScreen.Playlists },
                     onManageCategories = { screen = AppScreen.Categories },
+                    onOpenServer = { screen = AppScreen.Server },
                     onEditUrl = {
                         activePlaylist?.let {
                             openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Browser)
@@ -687,6 +714,7 @@ private fun ChannelBrowserScreen(
     onToggleFavorite: (Channel) -> Unit,
     onManagePlaylists: () -> Unit,
     onManageCategories: () -> Unit,
+    onOpenServer: () -> Unit,
     onEditUrl: () -> Unit,
 ) {
     val favoriteChannels = remember(playlist, favoriteKeys) {
@@ -960,6 +988,13 @@ private fun ChannelBrowserScreen(
                         onClick = {
                             closeSettings(restoreFocus = false)
                             onEditUrl()
+                        },
+                    )
+                    SettingsMenuItem(
+                        text = "Server & Pairing",
+                        onClick = {
+                            closeSettings(restoreFocus = false)
+                            onOpenServer()
                         },
                     )
                     SettingsMenuItem(
