@@ -213,7 +213,7 @@ class PlaylistStorage(context: Context) {
      * Applies server playlists while keeping local-only playlists untouched. Only playlists
      * previously delivered by the server are updated or removed by this call.
      */
-    fun applyServerPlaylists(serverPlaylists: List<ServerPlaylist>, version: Int, snapshotJson: String?): ServerPlaylistMerge {
+    internal fun applyServerPlaylists(serverPlaylists: List<ServerPlaylist>, version: Int, snapshotJson: String?): ServerPlaylistMerge {
         val merge = mergeServerPlaylists(
             local = getPlaylists(),
             previouslyManagedIds = getManagedPlaylistIds(),
