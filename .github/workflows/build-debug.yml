@@ -120,12 +120,21 @@ jobs:
       - name: Verify release APK is signed with the same keystore as alpha
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          APKSIGNER="$(find "$SDK/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$SDK/build-tools" -maxdepth 3 -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
-          CERT="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          echo "Release signing certificate SHA-256: $CERT"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          if ! VERIFY_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1)"; then
+            echo "$VERIFY_OUTPUT"
+            echo "::error::apksigner failed to verify $APK"
+            exit 1
+          fi
+          echo "$VERIFY_OUTPUT"
           # SHA-256 sertifikat publik APK rilis alpha v0.3.1-alpha (bukan rahasia).
-          test "$CERT" = "0994bcf5c3e1476aefac6c0c0c54a9bbc42c0d7261d90598f7c370ff81b1eee8"
+          if ! printf '%s\n' "$VERIFY_OUTPUT" | grep -Fq "0994bcf5c3e1476aefac6c0c0c54a9bbc42c0d7261d90598f7c370ff81b1eee8"; then
+            echo "::error::Release APK certificate does not match alpha release keystore"
+            exit 1
+          fi
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
