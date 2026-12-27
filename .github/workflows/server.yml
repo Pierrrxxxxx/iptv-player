@@ -1,4 +1,4 @@
-name: Test Server
+name: Test and Publish Server Image
 
 on:
   push:
@@ -52,3 +52,39 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://iptv:iptv@localhost:5432/iptv_test
         run: ./gradlew test --no-daemon --stacktrace
+
+  build-and-push:
+    name: Build and push server image
+    needs: test-server
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: server
+          file: server/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/pierrrxxxxx/iptv-player-server:tahap1
+          provenance: false
+          sbom: false
