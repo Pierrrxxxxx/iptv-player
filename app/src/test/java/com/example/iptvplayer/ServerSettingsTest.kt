@@ -22,7 +22,8 @@ class ServerSettingsTest {
         val parsed = parseServerSettings(
             """{"version":3,"playlists":[{"id":"p1","name":"Utama","url":"https://example.com/a.m3u"}]}""",
         )
-        val settings = assertNotNull(parsed)
+        assertNotNull(parsed)
+        val settings = parsed!!
         assertEquals(3, settings.version)
         assertEquals(1, settings.playlists.size)
         assertEquals("p1", settings.playlists.first().id)

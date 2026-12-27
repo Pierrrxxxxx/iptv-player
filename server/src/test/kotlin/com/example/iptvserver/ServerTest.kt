@@ -1,5 +1,6 @@
 package com.example.iptvserver
 
+import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 
 class ServerTest {
     private val json = Json { ignoreUnknownKeys = true }
+    private lateinit var httpClient: HttpClient
 
     private val testDatabaseUrl: String? = System.getenv("TEST_DATABASE_URL")
 
@@ -69,6 +71,7 @@ class ServerTest {
         try {
             testApplication {
                 application { module(deps) }
+                httpClient = createClient { followRedirects = false }
                 block(deps)
             }
         } finally {
@@ -77,11 +80,11 @@ class ServerTest {
     }
 
     private suspend fun ApplicationTestBuilder.login(): Pair<String, String> {
-        val loginPage = client.get("/login")
+        val loginPage = httpClient.get("/login")
         assertEquals(HttpStatusCode.OK, loginPage.status)
         val csrf = Regex("""name="csrf" value="([^"]+)"""").find(loginPage.bodyAsText())!!.groupValues[1]
         val csrfCookie = loginPage.setCookie("iptv_csrf")
-        val response = client.post("/login") {
+        val response = httpClient.post("/login") {
             contentType(ContentType.Application.FormUrlEncoded)
             header(HttpHeaders.Cookie, "iptv_csrf=$csrfCookie")
             setBody("csrf=$csrf&username=owner&password=s3cret-pass")
@@ -92,13 +95,13 @@ class ServerTest {
     }
 
     private suspend fun ApplicationTestBuilder.dashboardCsrf(session: String): String {
-        val page = client.get("/") { header(HttpHeaders.Cookie, "iptv_session=$session") }
+        val page = httpClient.get("/") { header(HttpHeaders.Cookie, "iptv_session=$session") }
         assertEquals(HttpStatusCode.OK, page.status)
         return Regex("""name="csrf" value="([^"]+)"""").find(page.bodyAsText())!!.groupValues[1]
     }
 
     private suspend fun ApplicationTestBuilder.startPair(): Pair<PairStartResponse, String> {
-        val response = client.post("/api/device/pair/start") {
+        val response = httpClient.post("/api/device/pair/start") {
             contentType(ContentType.Application.Json)
             setBody("""{"deviceName":"TV Kamar"}""")
         }
@@ -107,14 +110,14 @@ class ServerTest {
     }
 
     private suspend fun ApplicationTestBuilder.poll(deviceCode: String): HttpResponse =
-        client.post("/api/device/pair/poll") {
+        httpClient.post("/api/device/pair/poll") {
             contentType(ContentType.Application.Json)
             setBody("""{"deviceCode":"$deviceCode"}""")
         }
 
     private suspend fun ApplicationTestBuilder.approve(session: String, userCode: String, action: String = "approve"): HttpResponse {
         val csrf = dashboardCsrf(session)
-        return client.post("/pair/approve") {
+        return httpClient.post("/pair/approve") {
             contentType(ContentType.Application.FormUrlEncoded)
             header(HttpHeaders.Cookie, "iptv_session=$session")
             setBody("csrf=$csrf&userCode=$userCode&action=$action")
@@ -134,14 +137,14 @@ class ServerTest {
 
     @Test
     fun loginRequiresCorrectPasswordAndSession() = withServer(dbConfig()) {
-        val anon = client.get("/")
+        val anon = httpClient.get("/")
         assertEquals(HttpStatusCode.SeeOther, anon.status)
         assertEquals("/login", anon.headers[HttpHeaders.Location])
 
-        val loginPage = client.get("/login")
+        val loginPage = httpClient.get("/login")
         val csrf = Regex("""name="csrf" value="([^"]+)"""").find(loginPage.bodyAsText())!!.groupValues[1]
         val csrfCookie = loginPage.setCookie("iptv_csrf")
-        val bad = client.post("/login") {
+        val bad = httpClient.post("/login") {
             contentType(ContentType.Application.FormUrlEncoded)
             header(HttpHeaders.Cookie, "iptv_csrf=$csrfCookie")
             setBody("csrf=$csrf&username=owner&password=wrong")
@@ -149,7 +152,7 @@ class ServerTest {
         assertEquals(HttpStatusCode.Unauthorized, bad.status)
 
         val session = login().first
-        val panel = client.get("/") { header(HttpHeaders.Cookie, "iptv_session=$session") }
+        val panel = httpClient.get("/") { header(HttpHeaders.Cookie, "iptv_session=$session") }
         assertEquals(HttpStatusCode.OK, panel.status)
         assertTrue(panel.bodyAsText().contains("Panel Owner"))
     }
@@ -174,7 +177,7 @@ class ServerTest {
         assertEquals("/?msg=approved", approveResponse.headers[HttpHeaders.Location])
 
         // Owner dashboard lists device name, but never exposes the user code or a token.
-        val dashboard = client.get("/") { header(HttpHeaders.Cookie, "iptv_session=$session") }.bodyAsText()
+        val dashboard = httpClient.get("/") { header(HttpHeaders.Cookie, "iptv_session=$session") }.bodyAsText()
         assertTrue(!dashboard.contains(start.userCode))
         assertTrue(!dashboard.contains("deviceToken"))
 
@@ -187,11 +190,11 @@ class ServerTest {
         assertEquals(HttpStatusCode.BadRequest, reused.status)
 
         // The token can fetch settings; another token cannot.
-        val settings = client.get("/api/device/settings") {
+        val settings = httpClient.get("/api/device/settings") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         assertEquals(HttpStatusCode.OK, settings.status)
-        val fake = client.get("/api/device/settings") {
+        val fake = httpClient.get("/api/device/settings") {
             header(HttpHeaders.Authorization, "Bearer ${token.dropLast(4)}xxxx")
         }
         assertEquals(HttpStatusCode.Unauthorized, fake.status)
@@ -216,13 +219,13 @@ class ServerTest {
     @Test
     fun revokedTokenIsRejected() = withServer(dbConfig()) {
         val (token, deviceId, session) = pairDevice()
-        val before = client.get("/api/device/settings") {
+        val before = httpClient.get("/api/device/settings") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         assertEquals(HttpStatusCode.OK, before.status)
 
         val csrf = dashboardCsrf(session)
-        val revoke = client.post("/devices/revoke") {
+        val revoke = httpClient.post("/devices/revoke") {
             contentType(ContentType.Application.FormUrlEncoded)
             header(HttpHeaders.Cookie, "iptv_session=$session")
             setBody("csrf=$csrf&id=$deviceId")
@@ -230,7 +233,7 @@ class ServerTest {
         assertEquals(HttpStatusCode.SeeOther, revoke.status)
         assertEquals("/?msg=revoked", revoke.headers[HttpHeaders.Location])
 
-        val after = client.get("/api/device/settings") {
+        val after = httpClient.get("/api/device/settings") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         assertEquals(HttpStatusCode.Unauthorized, after.status)
@@ -240,7 +243,7 @@ class ServerTest {
     fun playlistFormBumpsVersionAndReturnsNotModifiedForCurrentVersion() = withServer(dbConfig()) {
         val (token, _, session) = pairDevice()
         val csrf = dashboardCsrf(session)
-        val save = client.post("/playlists") {
+        val save = httpClient.post("/playlists") {
             contentType(ContentType.Application.FormUrlEncoded)
             header(HttpHeaders.Cookie, "iptv_session=$session")
             setBody("csrf=$csrf&playlistId=&playlistName=Utama&playlistUrl=https%3A%2F%2Fexample.com%2Ftv.m3u")
@@ -248,7 +251,7 @@ class ServerTest {
         assertEquals(HttpStatusCode.SeeOther, save.status)
         assertEquals("/playlists?msg=saved", save.headers[HttpHeaders.Location])
 
-        val changed = client.get("/api/device/settings?version=1") {
+        val changed = httpClient.get("/api/device/settings?version=1") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         assertEquals(HttpStatusCode.OK, changed.status)
@@ -258,12 +261,12 @@ class ServerTest {
         assertEquals("Utama", payload.playlists.first().name)
         assertEquals("https://example.com/tv.m3u", payload.playlists.first().url)
 
-        val same = client.get("/api/device/settings?version=2") {
+        val same = httpClient.get("/api/device/settings?version=2") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         assertEquals(HttpStatusCode.NotModified, same.status)
 
-        val invalid = client.post("/playlists") {
+        val invalid = httpClient.post("/playlists") {
             contentType(ContentType.Application.FormUrlEncoded)
             header(HttpHeaders.Cookie, "iptv_session=$session")
             setBody("csrf=$csrf&playlistId=&playlistName=Bad&playlistUrl=ftp%3A%2F%2Fexample.com%2Fa.m3u")
@@ -278,30 +281,30 @@ class ServerTest {
         )
         withServer(config) {
             repeat(2) {
-                val res = client.post("/api/device/pair/start") {
+                val res = httpClient.post("/api/device/pair/start") {
                     contentType(ContentType.Application.Json)
                     setBody("""{"deviceName":"TV"}""")
                 }
                 assertEquals(HttpStatusCode.OK, res.status)
             }
-            val limited = client.post("/api/device/pair/start") {
+            val limited = httpClient.post("/api/device/pair/start") {
                 contentType(ContentType.Application.Json)
                 setBody("""{"deviceName":"TV"}""")
             }
             assertEquals(HttpStatusCode.TooManyRequests, limited.status)
 
-            val loginPage = client.get("/login")
+            val loginPage = httpClient.get("/login")
             val csrf = Regex("""name="csrf" value="([^"]+)"""").find(loginPage.bodyAsText())!!.groupValues[1]
             val csrfCookie = loginPage.setCookie("iptv_csrf")
             repeat(2) {
-                val bad = client.post("/login") {
+                val bad = httpClient.post("/login") {
                     contentType(ContentType.Application.FormUrlEncoded)
                     header(HttpHeaders.Cookie, "iptv_csrf=$csrfCookie")
                     setBody("csrf=$csrf&username=owner&password=wrong")
                 }
                 assertEquals(HttpStatusCode.Unauthorized, bad.status)
             }
-            val tooMany = client.post("/login") {
+            val tooMany = httpClient.post("/login") {
                 contentType(ContentType.Application.FormUrlEncoded)
                 header(HttpHeaders.Cookie, "iptv_csrf=$csrfCookie")
                 setBody("csrf=$csrf&username=owner&password=wrong")
