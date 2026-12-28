@@ -45,6 +45,7 @@
 | Pemutar immersive | Fullscreen landscape, status/navigation bar disembunyikan, layar tetap menyala selama memutar. |
 | Overlay auto-hide | Nama channel, resolusi video, dan tombol hilang setelah 4 detik; ketuk layar atau tekan OK untuk menampilkan lagi. |
 | Resolusi & ukuran video | Resolusi ditampilkan di overlay (`1920x1080 · FHD`); tombol `Fit`, `Zoom`, `Stretch` (default `Fit`), pilihan disimpan di perangkat. |
+| Volume halus | Volume media sistem tetap dipakai untuk langkah normal; setelah langkah terendah, volume turun halus lewat 13 tingkat gain ExoPlayer sampai ±2% dari langkah terendah sehingga suara tetap bisa sangat pelan. Nilai tersimpan di perangkat dan audio mengikuti audio focus sistem. |
 | Auto reconnect | Saat error jaringan/stream putus/buffering >10 detik: coba ulang dengan jeda 2, 4, 8 detik, maksimal 5 kali; langsung coba lagi saat koneksi kembali; live kembali ke posisi live. HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol **Coba lagi**. |
 | Update dari app | Tombol `Cek update` membaca daftar GitHub Releases (termasuk pre-release), membandingkan versi, menampilkan dialog, mengunduh APK dengan progress, lalu membuka installer lewat FileProvider; Android 8+ meminta izin `REQUEST_INSTALL_PACKAGES`. |
 | Pengaturan | Satu tombol **Pengaturan** di sidebar membuka panel berisi Kelola Playlist, Kelola Kategori, Ubah URL, Server & Pairing TV, dan Cek update; Back menutup panel dan mengembalikan fokus ke tombol. |
@@ -110,7 +111,8 @@ Detail environment, generate hash password, endpoint, dan test lokal ada di [`se
 | Daftar channel | Back | Keluar aplikasi |
 | Saat memutar | Atas / Bawah | Channel sebelumnya / berikutnya, tetap jalan walau overlay tersembunyi |
 | Saat memutar | OK | Tampilkan overlay saat tersembunyi; pilih tombol saat overlay tampil |
-| Saat memutar | Kiri / Kanan | Pindah fokus antar tombol overlay |
+| Saat memutar | Kiri / Kanan | Pindah fokus antar tombol overlay; saat overlay tersembunyi, kecilkan/perbesar volume |
+| Saat memutar | Tombol volume | Ubah volume media; di langkah terendah turun halus sampai suara sangat pelan |
 | Saat memutar | Back | Tutup overlay; tekan lagi saat overlay tersembunyi untuk kembali ke daftar channel |
 | Layar sentuh | Ketuk layar | Tampilkan / sembunyikan overlay |
 | Layar sentuh | Tahan kartu channel | Tambah/hapus Favorit |
@@ -122,7 +124,7 @@ Detail environment, generate hash password, endpoint, dan test lokal ada di [`se
 - **UI:** Jetpack Compose for TV (`androidx.tv:tv-material` 1.0.1, Compose BOM 2024.12.01)
 - **Pemutar:** Media3 ExoPlayer 1.5.1 + HLS + DASH + extractor progressive/MPEG-TS
 - **Server:** Ktor + Exposed + Flyway + PostgreSQL (modul `server`)
-- **Lainnya:** Kotlin Coroutines, `SharedPreferences` untuk playlist/favorit/ukuran video/sesi server
+- **Lainnya:** Kotlin Coroutines, `SharedPreferences` untuk playlist/favorit/ukuran video/volume halus/sesi server
 - **Android:** `minSdk 24` (Android 7.0), `targetSdk 35`, `usesCleartextTraffic` aktif untuk stream playlist
 - **Build:** Gradle 8.9, Android Gradle Plugin 8.7.3, JDK 17, R8 minify + resource shrinking untuk release
 

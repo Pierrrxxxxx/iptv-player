@@ -95,7 +95,7 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 
 - `playlists_json`, `active_playlist_id` (migrasi otomatis dari `playlist_url` lama)
 - `favorite_channels_<playlistId>`, `hidden_categories_<playlistId>`
-- `video_scale_mode`
+- `video_scale_mode`, `player_volume_gain`
 - `server_url`, `device_token`, `device_id`, `settings_version`, `managed_playlist_ids`, `last_settings_json`
 
 ### Server & kontrak API
@@ -148,6 +148,7 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 - **Signing konsisten**: debug dan release CI memakai keystore yang sama dengan rilis alpha; workflow memverifikasi fingerprint sertifikat sebelum upload. `versionName 1.0.0`, `versionCode 7`; tag `v1.0.0` belum dibuat.
 - **Image server** hanya di-build/push dari `main`, tag `:tahap1` dipertahankan agar deployment Altare tidak putus.
 - **Keamanan error**: pesan error server/pairing menampilkan nama class exception + HTTP status, token Bearer disanitasi; error pemutar hanya menampilkan host tanpa URL lengkap.
+- **Volume halus pemutar**: tombol volume memakai langkah `STREAM_MUSIC` sistem sampai langkah terendah yang terdengar, lalu turun lewat 13 tingkat gain ExoPlayer (`PlayerVolume.kt`, ±3 dB per langkah, minimum 1,8% gain) sebelum membisukan sistem; D-pad kiri/kanan saat overlay tertutup memakai jalur yang sama; gain disimpan di `player_volume_gain`; ExoPlayer memakai `AudioAttributes` media/movie dengan audio focus otomatis.
 
 ## Yang pernah gagal / sudah diperbaiki
 

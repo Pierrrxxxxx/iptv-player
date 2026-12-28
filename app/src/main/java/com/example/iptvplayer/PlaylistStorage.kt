@@ -160,6 +160,16 @@ class PlaylistStorage(context: Context) {
         preferences.edit().putString(KEY_VIDEO_SCALE_MODE, mode.name).apply()
     }
 
+    fun getPlayerVolumeGain(): Float = PlayerVolumeGain.sanitize(
+        preferences.getFloat(KEY_PLAYER_VOLUME_GAIN, PlayerVolumeGain.MAX_GAIN),
+    )
+
+    fun savePlayerVolumeGain(gain: Float) {
+        preferences.edit()
+            .putFloat(KEY_PLAYER_VOLUME_GAIN, PlayerVolumeGain.sanitize(gain))
+            .apply()
+    }
+
     fun getFavoriteKeys(playlistId: String): Set<String> = preferences
         .getStringSet(favoritePreferencesKey(playlistId), emptySet())
         ?.toSet()
@@ -267,6 +277,7 @@ class PlaylistStorage(context: Context) {
         const val KEY_PLAYLISTS_JSON = "playlists_json"
         const val KEY_ACTIVE_PLAYLIST_ID = "active_playlist_id"
         const val KEY_VIDEO_SCALE_MODE = "video_scale_mode"
+        const val KEY_PLAYER_VOLUME_GAIN = "player_volume_gain"
         const val KEY_FAVORITE_CHANNELS_PREFIX = "favorite_channels_"
         const val KEY_HIDDEN_CATEGORIES_PREFIX = "hidden_categories_"
 

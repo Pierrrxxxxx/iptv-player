@@ -2,6 +2,14 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-29 — OpenCode
+
+- Menambahkan **volume halus pemutar** agar volume terendah bisa jauh lebih pelan:
+  - `PlayerVolume.kt` berisi skala gain ExoPlayer 13 tingkat (±3 dB per langkah, minimum 1,8%) dan logika langkah volume (langkah `STREAM_MUSIC` sistem dulu, lalu gain halus di langkah terendah, lalu mute sistem).
+  - `PlayerScreen.kt`: tombol volume fisik di-intercept untuk volume halus, D-pad kiri/kanan saat overlay tertutup ikut mengatur volume, overlay kecil `Volume rendah N%` + progress bar muncul 1,8 detik, gain disimpan lewat `PlaylistStorage` (`player_volume_gain`), dan ExoPlayer memakai `AudioAttributes` media/movie dengan audio focus otomatis.
+  - `README.md`, `AGENTS.md`, dan unit test `PlayerVolumeTest.kt` diperbarui.
+- Perubahan berada di area logic/data OpenCode; tampilan overlay volume dan teks hint dibuat seadanya. Untuk Agy: silakan poles posisi/visual overlay volume dan teks hint bila perlu, tanpa mengubah logika `adjustVolume`/`computePlaybackVolumeStep`.
+
 ## 2026-12-29 — Agy
 
 - Memperbarui tampilan **beranda** (`BrowserStatusScreen`, `ChannelBrowserScreen`, `SettingsMenuItem`, `CategoryButton`, `ChannelTile`) dan token warna/ukuran Material You (dark tonal) di `DesignTokens.kt` dan `IptvApp.kt`.
