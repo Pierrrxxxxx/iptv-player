@@ -180,7 +180,11 @@ fun PlayerScreen(
 
     fun loadCurrentMedia(seekToLive: Boolean) {
         pendingLiveSeek = seekToLive
-        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(MediaItem.fromUri(channel.url)))
+        val mediaItem = buildPlayerMediaItem(channel)
+        if (mediaItem.localConfiguration?.drmConfiguration != null) {
+            Log.d("PlayerScreen", "DRM Widevine aktif untuk channel id=${channel.id}")
+        }
+        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
         if (seekToLive) {
@@ -192,7 +196,11 @@ fun PlayerScreen(
         cancelRetryWait()
         reconnectMessage = null
         pendingLiveSeek = false
-        playerError = details
+        playerError = if (details.widevineSupport == null) {
+            details.copy(widevineSupport = detectWidevineCapability())
+        } else {
+            details
+        }
         exoPlayer.stop()
     }
 
@@ -375,7 +383,14 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer, channel.id, channel.url, channel.userAgent, channel.referer) {
+    LaunchedEffect(
+        exoPlayer,
+        channel.id,
+        channel.url,
+        channel.userAgent,
+        channel.referer,
+        channel.drm,
+    ) {
         Log.d("PlayerScreen", "Menyiapkan pemutaran channel id=${channel.id}, nama=${channel.name}")
         cancelRetryWait()
         retryCount = 0
@@ -598,6 +613,7 @@ fun PlayerScreen(
                     PlayerErrorRow(label = "Error code", value = error.errorCodeName)
                     PlayerErrorRow(label = "Penyebab", value = error.cause)
                     PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
+                    PlayerErrorRow(label = "Widevine", value = error.widevineSupport ?: "-")
                     PlayerErrorRow(label = "Host", value = error.host)
                     Spacer(Modifier.height(12.dp))
                     Row(
@@ -822,6 +838,21 @@ private fun retryDelayMs(attempt: Int): Long = when (attempt) {
     1 -> 2_000L
     2 -> 4_000L
     else -> 8_000L
+}
+
+private fun buildPlayerMediaItem(channel: Channel): MediaItem {
+    val builder = MediaItem.Builder().setUri(channel.url)
+    val drm = channel.drm
+    if (drm != null && drm.isWidevine && isSupportedLicenseUrl(drm.licenseUrl)) {
+        val drmBuilder = MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
+            .setLicenseUri(drm.licenseUrl)
+            .setForceDefaultLicenseUri(true)
+        if (drm.headers.isNotEmpty()) {
+            drmBuilder.setLicenseRequestHeaders(drm.headers)
+        }
+        builder.setDrmConfiguration(drmBuilder.build())
+    }
+    return builder.build()
 }
 
 private fun bufferingTimeoutDetails(url: String): PlayerErrorDetails = PlayerErrorDetails(

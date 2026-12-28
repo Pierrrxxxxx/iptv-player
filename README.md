@@ -37,12 +37,14 @@
 | Kelola kategori | Sembunyikan/tampilkan kategori lewat layar `Kelola Kategori`; pengaturan disimpan per playlist. |
 | Header stream | `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix header pada URL stream, lalu dikirim saat memutar. |
 | Format video | HLS, DASH, progressive (MP4/MP3), dan MPEG-TS; redirect lintas protokol diizinkan. |
+| DRM Widevine | Parser membaca `#KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha` dan `#KODIPROP:inputstream.adaptive.license_key=URL|Header=Nilai`, lalu meneruskannya ke `MediaItem.DrmConfiguration` (header tidak pernah ditulis ke log). Di **Pengaturan → DRM per Channel** bisa mengisi manual license URL + header per channel secara lokal. Error pemutar menampilkan kode error, HTTP status, dan dukungan Widevine perangkat (L1/L3). Channel tanpa DRM tetap berjalan normal. |
 | Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
 | Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dipakai saat `tvg-logo` kosong/gagal; logo channel dimuat dengan Coil (Fit, cache memori + disk, decode sesuai ukuran kartu). |
 | Favorit lokal | Tahan **OK** remote atau tahan sentuh pada kartu; disimpan lokal, muncul di kategori `★ Favorit`, dan diurutkan paling atas di kategorinya. |
 | Server & pairing TV | Pairing device flow dengan kode pendek dari panel owner, token device yang bisa dicabut, dan sinkronisasi setting playlist dari server tiap 60 detik. Salinan lokal tetap dipakai saat server mati; playlist lokal yang ditambah sendiri tidak dihapus. |
 | Error yang jelas | Error pairing/sinkron menampilkan nama class exception dan kode HTTP di UI dan Logcat tanpa mencetak token. Overlay pemutar menampilkan kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
 | Pemutar immersive | Fullscreen landscape, status/navigation bar disembunyikan, layar tetap menyala selama memutar. |
+| Pengaturan DRM | Menu **DRM per Channel** di Pengaturan berisi daftar channel playlist; tiap channel bisa diberi override license URL dan header Widevine manual yang disimpan di perangkat dan dipakai saat memutar. |
 | Overlay auto-hide | Nama channel, resolusi video, dan tombol hilang setelah 4 detik; ketuk layar atau tekan OK untuk menampilkan lagi. |
 | Resolusi & ukuran video | Resolusi ditampilkan di overlay (`1920x1080 · FHD`); tombol `Fit`, `Zoom`, `Stretch` (default `Fit`), pilihan disimpan di perangkat. |
 | Volume halus | Volume media sistem tetap dipakai untuk langkah normal; setelah langkah terendah, volume turun halus lewat 13 tingkat gain ExoPlayer sampai ±2% dari langkah terendah sehingga suara tetap bisa sangat pelan. Nilai tersimpan di perangkat dan audio mengikuti audio focus sistem. |
@@ -159,7 +161,7 @@ Untuk release bertanda tangan di lokal, set environment variable `DEBUG_KEYSTORE
 |---|---|
 | Pencarian channel | Belum |
 | EPG / TV guide dari `url-tvg` | Belum |
-| Dukungan DRM (Widevine/ClearKey) | Belum |
+| Dukungan DRM | Widevine (L1/L3) sudah; ClearKey belum |
 | Picture-in-Picture | Belum |
 | Kunci orang tua / PIN | Belum |
 | Sinkronisasi favorit antar perangkat | Belum |

@@ -53,9 +53,11 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 │       ├── main/java/com/example/iptvplayer/
 │       │   ├── MainActivity.kt        # activity landscape, immersive, root theme
 │       │   ├── IptvApp.kt             # root state, routing AppScreen, layar daftar/setup, dialog
-│       │   ├── M3uParser.kt           # parser M3U: kategori, tvg-logo, header, URL
+│       │   ├── M3uParser.kt           # parser M3U: kategori, tvg-logo, header, URL, KODIPROP DRM
+│       │   ├── DrmConfig.kt           # model DRM, parser license_key/header, JSON override lokal
+│       │   ├── WidevineSupport.kt     # deteksi dukungan Widevine + level L1/L3
 │       │   ├── PlaylistRepository.kt  # fetch playlist via HttpURLConnection
-│       │   ├── PlaylistStorage.kt     # SharedPreferences: playlist, favorit, kategori, sesi server
+│       │   ├── PlaylistStorage.kt     # SharedPreferences: playlist, favorit, kategori, DRM override, sesi server
 │       │   ├── PlayerScreen.kt        # ExoPlayer, overlay, reconnect, resolusi, skala video
 │       │   ├── PlayerErrorDetails.kt  # detail error tanpa URL lengkap
 │       │   ├── PlaylistScreens.kt     # UI kelola playlist/form
@@ -94,7 +96,7 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 ### Penyimpanan data lokal (`PlaylistStorage`, SharedPreferences `iptv_player_settings`)
 
 - `playlists_json`, `active_playlist_id` (migrasi otomatis dari `playlist_url` lama)
-- `favorite_channels_<playlistId>`, `hidden_categories_<playlistId>`
+- `favorite_channels_<playlistId>`, `hidden_categories_<playlistId>`, `drm_overrides_<playlistId>`
 - `video_scale_mode`, `player_volume_gain`
 - `server_url`, `device_token`, `device_id`, `settings_version`, `managed_playlist_ids`, `last_settings_json`
 
@@ -149,6 +151,7 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 - **Image server** hanya di-build/push dari `main`, tag `:tahap1` dipertahankan agar deployment Altare tidak putus.
 - **Keamanan error**: pesan error server/pairing menampilkan nama class exception + HTTP status, token Bearer disanitasi; error pemutar hanya menampilkan host tanpa URL lengkap.
 - **Volume halus pemutar**: tombol volume memakai langkah `STREAM_MUSIC` sistem sampai langkah terendah yang terdengar, lalu turun lewat 13 tingkat gain ExoPlayer (`PlayerVolume.kt`, ±3 dB per langkah, minimum 1,8% gain) sebelum membisukan sistem; D-pad kiri/kanan saat overlay tertutup memakai jalur yang sama; gain disimpan di `player_volume_gain`; ExoPlayer memakai `AudioAttributes` media/movie dengan audio focus otomatis.
+- **DRM Widevine**: parser membaca `#KODIPROP:inputstream.adaptive.license_type` dan `license_key` (URL + header setelah `|`) ke `Channel.drm`; `PlayerScreen` meneruskan ke `MediaItem.DrmConfiguration` (`C.WIDEVINE_UUID`, `setForceDefaultLicenseUri(true)`, `setLicenseRequestHeaders`). Override manual per channel lewat **Pengaturan → DRM per Channel** disimpan lokal di `drm_overrides_<playlistId>` (JSON per channel key hash, fallback ke DRM playlist jika kosong). Error player menampilkan `ERROR_CODE_DRM_*`, HTTP status, dan dukungan Widevine perangkat (`detectWidevineCapability`, L1/L3); jangan pernah log license URL/header/token.
 
 ## Yang pernah gagal / sudah diperbaiki
 
@@ -181,7 +184,7 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 - CI terakhir di `main` (`5569509`) hijau:
   - `Build APK` run `52084388474` — artifact `iptv-player-release-apk` (±2.39 MB, signature terverifikasi).
   - `Test and Publish Server Image` run `52084388569` — image `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1` ter-push.
-- Fitur yang sudah jadi: seluruh fitur di README (playlist M3U + header, multi-playlist, favorit, kategori, logo Coil, pemutar immersive + overlay + resolusi + skala, auto reconnect, updater GitHub Releases, panel Pengaturan, ui TV/HP), server pairing + sinkronisasi playlist, workflow CI debug/release/server, README + LICENSE MIT + screenshot + ikon/banner baru.
+- Fitur yang sudah jadi: seluruh fitur di README (playlist M3U + header, multi-playlist, favorit, kategori, logo Coil, pemutar immersive + overlay + resolusi + skala, volume halus + audio focus, DRM Widevine dari `#KODIPROP` + override manual per channel, auto reconnect, updater GitHub Releases, panel Pengaturan, ui TV/HP), server pairing + sinkronisasi playlist, workflow CI debug/release/server, README + LICENSE MIT + screenshot + ikon/banner baru.
 - Audit session & repo: tidak ada secret/keystore/URL playlist pribadi yang ter-commit.
 
 ## Next step
@@ -189,5 +192,5 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 1. **Tes manual pairing + ganti playlist di satu TV** memakai APK release artifact dan server yang sudah di-deploy ke Altare (approve `userCode`, cek sync ±60 detik, cek playlist lokal tidak terhapus, cek revoke token → TV minta pairing ulang). Ini belum dilakukan.
 2. Setelah tes manual lolos dan disetujui user: buat tag `v1.0.0` dan push agar GitHub Release final + APK terlampir terbit. (Jangan buat tag tanpa instruksi.)
 3. Ganti `docs/screenshot-daftar-channel.png` dengan screenshot APK asli bila diinginkan (saat ini dari desain HTML).
-4. Roadmap yang belum dikerjakan: pencarian channel, EPG/TV guide dari `url-tvg`, DRM (Widevine/ClearKey), Picture-in-Picture, kunci orang tua/PIN, sinkronisasi favorit antar perangkat, tema terang/kustom.
+4. Roadmap yang belum dikerjakan: pencarian channel, EPG/TV guide dari `url-tvg`, DRM ClearKey, Picture-in-Picture, kunci orang tua/PIN, sinkronisasi favorit antar perangkat, tema terang/kustom.
 5. Rapikan branch lama `feat/server-pairing-tahap1` jika sudah tidak dipakai (hapus lokal/remote hanya setelah konfirmasi).

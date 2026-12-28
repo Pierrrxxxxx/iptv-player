@@ -2,6 +2,17 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-29 — OpenCode (DRM Widevine)
+
+- Menambahkan dukungan **DRM Widevine**:
+  - `M3uParser.kt` + `DrmConfig.kt`: membaca `#KODIPROP:inputstream.adaptive.license_type` dan `license_key=URL|Header=...` (header juga bisa dipisah `&`), disimpan di `Channel.drm`; channel tanpa DRM tetap `null`.
+  - `PlayerScreen.kt`: `MediaItem.DrmConfiguration` scheme `C.WIDEVINE_UUID` dengan license URL + `setLicenseRequestHeaders` + `setForceDefaultLicenseUri(true)`; log hanya `id` channel, tanpa URL/header/token.
+  - `WidevineSupport.kt` + `PlayerErrorDetails.kt`: error pemutar menampilkan `ERROR_CODE_*`, HTTP status, `Widevine L1/L3/Tidak didukung`, penyebab tersanitasi.
+  - `PlaylistStorage.kt`: override manual per channel di `drm_overrides_<playlistId>` (JSON, key hash nama+URL, ikut terhapus saat playlist dihapus/dihapus server).
+  - `DrmSettingsScreen.kt` + `IptvApp.kt`: menu **Pengaturan → DRM per Channel** (`AppScreen.Drm`), daftar channel, dialog isi license URL + header manual, hapus override.
+  - Unit test `DrmConfigTest.kt` + tambahan `M3uParserTest.kt`; README/AGENTS diperbarui.
+- Tampilan `DrmSettingsScreen` dan baris error Widevine dibuat seadanya; untuk Agy: silakan poles layout/dialog/tipografi bila perlu tanpa mengubah logika DRM.
+
 ## 2026-12-29 — OpenCode
 
 - Menambahkan **volume halus pemutar** agar volume terendah bisa jauh lebih pelan:

@@ -8,6 +8,7 @@ internal data class PlayerErrorDetails(
     val cause: String,
     val httpStatus: Int?,
     val host: String,
+    val widevineSupport: String? = null,
 )
 
 private val urlPattern = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)

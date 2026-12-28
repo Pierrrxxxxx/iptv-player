@@ -93,6 +93,7 @@ private enum class AppScreen {
     Player,
     Playlists,
     Categories,
+    Drm,
     Server,
 }
 
@@ -120,6 +121,9 @@ fun IptvApp(storage: PlaylistStorage) {
     var hiddenCategories by remember {
         mutableStateOf(initialActive?.id?.let { storage.getHiddenCategories(it) } ?: emptySet())
     }
+    var drmOverrides by remember {
+        mutableStateOf(initialActive?.id?.let { storage.getDrmOverrides(it) } ?: emptyMap())
+    }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var loadRequestId by remember { mutableStateOf(0) }
@@ -146,6 +150,7 @@ fun IptvApp(storage: PlaylistStorage) {
             savedUrl = null
             isLoading = false
             errorMessage = null
+            drmOverrides = emptyMap()
             screen = AppScreen.Setup
             return
         }
@@ -175,6 +180,7 @@ fun IptvApp(storage: PlaylistStorage) {
                 selectedCategoryName = null
                 favoriteKeys = storage.getFavoriteKeys(source.id)
                 hiddenCategories = storage.getHiddenCategories(source.id)
+                drmOverrides = storage.getDrmOverrides(source.id)
                 screen = AppScreen.Browser
             } catch (e: PlaylistException) {
                 if (requestId == loadRequestId) {
@@ -247,6 +253,7 @@ fun IptvApp(storage: PlaylistStorage) {
             activePlaylistId = activePlaylist?.id
             if (!hadActiveBefore) {
                 favoriteKeys = storage.getFavoriteKeys(added.id)
+                drmOverrides = storage.getDrmOverrides(added.id)
                 screen = AppScreen.Browser
                 loadPlaylist(added)
             } else {
@@ -266,6 +273,7 @@ fun IptvApp(storage: PlaylistStorage) {
                 val updatedActive = activePlaylist
                 if (updatedActive != null && updatedActive.url != oldUrl) {
                     favoriteKeys = storage.getFavoriteKeys(updatedActive.id)
+                    drmOverrides = storage.getDrmOverrides(updatedActive.id)
                     selectedChannelId = null
                     selectedCategoryName = null
                     playlist = null
@@ -286,6 +294,7 @@ fun IptvApp(storage: PlaylistStorage) {
         activePlaylistId = source.id
         favoriteKeys = storage.getFavoriteKeys(source.id)
         hiddenCategories = storage.getHiddenCategories(source.id)
+        drmOverrides = storage.getDrmOverrides(source.id)
         selectedChannelId = null
         selectedCategoryName = null
         playlist = null
@@ -303,6 +312,7 @@ fun IptvApp(storage: PlaylistStorage) {
             activePlaylistId = newActive?.id
             favoriteKeys = newActive?.id?.let { storage.getFavoriteKeys(it) } ?: emptySet()
             hiddenCategories = newActive?.id?.let { storage.getHiddenCategories(it) } ?: emptySet()
+            drmOverrides = newActive?.id?.let { storage.getDrmOverrides(it) } ?: emptyMap()
             selectedChannelId = null
             selectedCategoryName = null
             if (newActive != null) {
@@ -416,6 +426,7 @@ fun IptvApp(storage: PlaylistStorage) {
             playlists = updatedPlaylists
             activePlaylist = updatedActive
             activePlaylistId = updatedActive?.id
+            drmOverrides = updatedActive?.id?.let { storage.getDrmOverrides(it) } ?: emptyMap()
             if (updatedActive != null && updatedActive.url != savedUrl && screen != AppScreen.Server) {
                 loadPlaylist(updatedActive)
             }
@@ -432,6 +443,10 @@ fun IptvApp(storage: PlaylistStorage) {
     }
 
     BackHandler(enabled = screen == AppScreen.Categories) {
+        screen = AppScreen.Browser
+    }
+
+    BackHandler(enabled = screen == AppScreen.Drm) {
         screen = AppScreen.Browser
     }
 
@@ -523,6 +538,27 @@ fun IptvApp(storage: PlaylistStorage) {
             }
         }
 
+        AppScreen.Drm -> {
+            val currentPlaylist = playlist
+            val playlistId = activePlaylist?.id
+            if (currentPlaylist == null || playlistId == null) {
+                LaunchedEffect(Unit) {
+                    screen = AppScreen.Browser
+                }
+            } else {
+                DrmSettingsScreen(
+                    playlistName = activePlaylist?.name ?: "Playlist",
+                    channels = currentPlaylist.orderedChannels,
+                    overrides = drmOverrides,
+                    onSaveOverride = { channel, override ->
+                        storage.saveDrmOverride(playlistId, channel.drmOverrideKey(), override)
+                        drmOverrides = storage.getDrmOverrides(playlistId)
+                    },
+                    onBack = { screen = AppScreen.Browser },
+                )
+            }
+        }
+
         AppScreen.Browser -> {
             val currentPlaylist = playlist
             if (currentPlaylist == null) {
@@ -567,6 +603,7 @@ fun IptvApp(storage: PlaylistStorage) {
                     },
                     onManagePlaylists = { screen = AppScreen.Playlists },
                     onManageCategories = { screen = AppScreen.Categories },
+                    onOpenDrmSettings = { screen = AppScreen.Drm },
                     onOpenServer = { screen = AppScreen.Server },
                     onEditUrl = {
                         activePlaylist?.let {
@@ -592,8 +629,14 @@ fun IptvApp(storage: PlaylistStorage) {
                     .indexOfFirst { it.id == currentChannel.id }
                     .coerceAtLeast(0)
 
+                val drmOverride = drmOverrides[currentChannel.drmOverrideKey()]
+                val playableChannel = if (drmOverride != null) {
+                    currentChannel.copy(drm = drmOverride.toChannelDrm())
+                } else {
+                    currentChannel
+                }
                 PlayerScreen(
-                    channel = currentChannel,
+                    channel = playableChannel,
                     channelNumber = currentIndex + 1,
                     channelCount = orderedChannels.size,
                     storage = storage,
@@ -737,6 +780,7 @@ private fun ChannelBrowserScreen(
     onToggleFavorite: (Channel) -> Unit,
     onManagePlaylists: () -> Unit,
     onManageCategories: () -> Unit,
+    onOpenDrmSettings: () -> Unit,
     onOpenServer: () -> Unit,
     onEditUrl: () -> Unit,
 ) {
@@ -1093,7 +1137,7 @@ private fun ChannelBrowserScreen(
                             color = IptvColors.TextPrimary,
                         )
                         Text(
-                            text = "Kelola playlist, kategori, server, dan versi app",
+                            text = "Kelola playlist, kategori, DRM, server, dan versi app",
                             fontSize = 10.5.sp,
                             color = IptvColors.TextMuted,
                         )
@@ -1111,6 +1155,13 @@ private fun ChannelBrowserScreen(
                         onClick = {
                             closeSettings(restoreFocus = false)
                             onManageCategories()
+                        },
+                    )
+                    SettingsMenuItem(
+                        text = "DRM per Channel",
+                        onClick = {
+                            closeSettings(restoreFocus = false)
+                            onOpenDrmSettings()
                         },
                     )
                     SettingsMenuItem(

@@ -25,6 +25,8 @@ internal fun Channel.favoriteKey(): String {
     }
 }
 
+internal fun Channel.drmOverrideKey(): String = favoriteKey()
+
 private const val HEX_DIGITS = "0123456789abcdef"
 
 class PlaylistStorage(context: Context) {
@@ -138,6 +140,7 @@ class PlaylistStorage(context: Context) {
         preferences.edit()
             .remove(favoritePreferencesKey(id))
             .remove(hiddenCategoriesPreferencesKey(id))
+            .remove(drmOverridesPreferencesKey(id))
             .apply()
 
         val activeId = preferences.getString(KEY_ACTIVE_PLAYLIST_ID, null)
@@ -190,6 +193,31 @@ class PlaylistStorage(context: Context) {
             .apply()
     }
 
+    fun getDrmOverrides(playlistId: String): Map<String, ChannelDrmOverride> {
+        val raw = preferences.getString(drmOverridesPreferencesKey(playlistId), null)
+            ?: return emptyMap()
+        return parseDrmOverridesJson(raw)
+    }
+
+    fun saveDrmOverride(
+        playlistId: String,
+        channelKey: String,
+        override: ChannelDrmOverride?,
+    ) {
+        val current = getDrmOverrides(playlistId).toMutableMap()
+        if (override == null || !isSupportedLicenseUrl(override.licenseUrl)) {
+            current.remove(channelKey)
+        } else {
+            current[channelKey] = override
+        }
+        val key = drmOverridesPreferencesKey(playlistId)
+        if (current.isEmpty()) {
+            preferences.edit().remove(key).apply()
+        } else {
+            preferences.edit().putString(key, encodeDrmOverridesJson(current)).apply()
+        }
+    }
+
     fun getServerUrl(): String? = preferences.getString(KEY_SERVER_URL, null)
 
     fun getDeviceToken(): String? = preferences.getString(KEY_DEVICE_TOKEN, null)
@@ -235,6 +263,7 @@ class PlaylistStorage(context: Context) {
             for (removedId in merge.removedIds) {
                 editor.remove(favoritePreferencesKey(removedId))
                 editor.remove(hiddenCategoriesPreferencesKey(removedId))
+                editor.remove(drmOverridesPreferencesKey(removedId))
             }
             editor.apply()
         }
@@ -263,6 +292,9 @@ class PlaylistStorage(context: Context) {
     private fun hiddenCategoriesPreferencesKey(playlistId: String): String =
         "$KEY_HIDDEN_CATEGORIES_PREFIX$playlistId"
 
+    private fun drmOverridesPreferencesKey(playlistId: String): String =
+        "$KEY_DRM_OVERRIDES_PREFIX$playlistId"
+
     private fun legacyPlaylistName(url: String): String = try {
         URI(url).host
             ?.removePrefix("www.")
@@ -280,6 +312,7 @@ class PlaylistStorage(context: Context) {
         const val KEY_PLAYER_VOLUME_GAIN = "player_volume_gain"
         const val KEY_FAVORITE_CHANNELS_PREFIX = "favorite_channels_"
         const val KEY_HIDDEN_CATEGORIES_PREFIX = "hidden_categories_"
+        const val KEY_DRM_OVERRIDES_PREFIX = "drm_overrides_"
 
         // Key lama sebelum dukungan multi-playlist; dipakai untuk migrasi otomatis.
         const val KEY_LEGACY_PLAYLIST_URL = "playlist_url"

@@ -10,6 +10,7 @@ data class Channel(
     val userAgent: String? = null,
     val referer: String? = null,
     val logoUrl: String? = null,
+    val drm: ChannelDrm? = null,
 )
 
 data class ChannelGroup(
@@ -74,6 +75,8 @@ object M3uParser {
         var pendingUserAgent: String? = null
         var pendingReferer: String? = null
         var pendingLogoUrl: String? = null
+        var pendingDrmLicenseType: String? = null
+        var pendingDrmLicenseKey: String? = null
 
         for (rawLine in content.removePrefix("\uFEFF").lineSequence()) {
             val line = rawLine.trim()
@@ -114,6 +117,21 @@ object M3uParser {
                     pendingExtGroup = line.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }
                 }
 
+                line.startsWith("#KODIPROP", ignoreCase = true) -> {
+                    val option = line.substringAfter(':', "").trim()
+                    val separator = option.indexOf('=')
+                    if (separator > 0) {
+                        val key = option.substring(0, separator).trim().lowercase(Locale.ROOT)
+                        val value = option.substring(separator + 1).trim().takeIf { it.isNotEmpty() }
+                        if (value != null) {
+                            when (key) {
+                                "inputstream.adaptive.license_type" -> pendingDrmLicenseType = value
+                                "inputstream.adaptive.license_key" -> pendingDrmLicenseKey = value
+                            }
+                        }
+                    }
+                }
+
                 line.startsWith("#") -> Unit
 
                 else -> {
@@ -130,6 +148,10 @@ object M3uParser {
                                 userAgent = parsedUrl.userAgent ?: pendingUserAgent,
                                 referer = parsedUrl.referer ?: pendingReferer,
                                 logoUrl = pendingLogoUrl,
+                                drm = buildChannelDrm(
+                                    licenseType = pendingDrmLicenseType,
+                                    licenseKey = pendingDrmLicenseKey,
+                                ),
                             )
                         }
                     }
@@ -139,11 +161,37 @@ object M3uParser {
                     pendingUserAgent = null
                     pendingReferer = null
                     pendingLogoUrl = null
+                    pendingDrmLicenseType = null
+                    pendingDrmLicenseKey = null
                 }
             }
         }
 
         return Playlist(channels)
+    }
+
+    private fun buildChannelDrm(licenseType: String?, licenseKey: String?): ChannelDrm? {
+        val key = unquotePropertyValue(licenseKey ?: return null)
+        val parsed = parseKodiLicenseKey(key) ?: return null
+        val cleanType = licenseType
+            ?.let { unquotePropertyValue(it) }
+            ?.takeIf { it.isNotEmpty() }
+        return ChannelDrm(
+            licenseUrl = parsed.licenseUrl,
+            headers = parsed.headers,
+            licenseType = cleanType,
+        )
+    }
+
+    private fun unquotePropertyValue(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.length >= 2 &&
+            ((trimmed.first() == '"' && trimmed.last() == '"') ||
+                (trimmed.first() == '\'' && trimmed.last() == '\''))
+        ) {
+            return trimmed.substring(1, trimmed.length - 1).trim()
+        }
+        return trimmed
     }
 
     private data class ParsedStreamUrl(
