@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -650,12 +653,14 @@ private fun BrowserStatusScreen(
             contentAlignment = Alignment.Center,
         ) {
             if (errorMessage != null) {
+                val cardShape = RoundedCornerShape(TvDimens.CardRadius)
                 Column(
                     modifier = Modifier
                         .widthIn(max = TvDimens.StatusMaxWidth)
                         .fillMaxWidth()
-                        .background(IptvColors.Surface, RoundedCornerShape(TvDimens.CardRadius))
-                        .padding(TvDimens.CardPadding),
+                        .background(IptvColors.Surface, cardShape)
+                        .border(TvDimens.HairlineBorderWidth, IptvColors.OutlineVariant, cardShape)
+                        .padding(horizontal = 24.dp, vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -665,16 +670,17 @@ private fun BrowserStatusScreen(
                         color = IptvColors.TextPrimary,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = errorMessage,
                         fontSize = TvDimens.BodyFontSize,
                         color = IptvColors.ErrorSoft,
                         textAlign = TextAlign.Center,
+                        lineHeight = 17.sp,
                     )
-                    Spacer(Modifier.height(TvDimens.CardPadding))
+                    Spacer(Modifier.height(20.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TvButton(
@@ -690,11 +696,28 @@ private fun BrowserStatusScreen(
                     }
                 }
             } else {
-                Text(
-                    text = if (isLoading) "Memuat playlist..." else "Menyiapkan playlist...",
-                    fontSize = TvDimens.LoadingFontSize,
-                    color = IptvColors.TextMuted,
-                )
+                val pillShape = RoundedCornerShape(TvDimens.CardRadius)
+                Row(
+                    modifier = Modifier
+                        .background(IptvColors.Surface, pillShape)
+                        .border(TvDimens.HairlineBorderWidth, IptvColors.OutlineVariant, pillShape)
+                        .padding(horizontal = 22.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(IptvColors.Accent),
+                    )
+                    Text(
+                        text = if (isLoading) "Memuat playlist..." else "Menyiapkan playlist...",
+                        fontSize = TvDimens.LoadingFontSize,
+                        fontWeight = FontWeight.Medium,
+                        color = IptvColors.TextPrimary,
+                    )
+                }
             }
         }
     }
@@ -791,13 +814,46 @@ private fun ChannelBrowserScreen(
                         vertical = TvDimens.SidebarPaddingV,
                     ),
             ) {
-                Text(
-                    text = "${playlist.groups.size} kategori · ${playlist.channelCount} channel",
-                    fontSize = TvDimens.MetaFontSize,
-                    color = IptvColors.TextMuted,
+                Column(
                     modifier = Modifier
-                        .padding(horizontal = TvDimens.CategoryPaddingH)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
                         .padding(bottom = TvDimens.MetaPaddingBottom),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(IptvColors.Accent),
+                        )
+                        Text(
+                            text = "IPTV Player",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IptvColors.TextPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        text = "${playlist.groups.size} kategori · ${playlist.channelCount} channel",
+                        fontSize = TvDimens.MetaFontSize,
+                        color = IptvColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp)
+                        .padding(bottom = 10.dp)
+                        .height(TvDimens.HairlineBorderWidth)
+                        .background(IptvColors.OutlineVariant),
                 )
                 LazyColumn(
                     modifier = Modifier
@@ -811,12 +867,19 @@ private fun ChannelBrowserScreen(
                     ) { group ->
                         CategoryButton(
                             name = group.name,
+                            count = group.channels.size,
                             selected = group.name == activeCategory,
                             onClick = { onSelectCategory(group.name) },
                         )
                     }
                 }
-                Spacer(Modifier.height(TvDimens.CategoryGap))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                        .height(TvDimens.HairlineBorderWidth)
+                        .background(IptvColors.OutlineVariant),
+                )
                 TvButton(
                     text = "Pengaturan",
                     onClick = { settingsOpen = true },
@@ -825,6 +888,13 @@ private fun ChannelBrowserScreen(
                         .focusRequester(settingsButtonFocusRequester),
                 )
             }
+
+            Box(
+                modifier = Modifier
+                    .width(TvDimens.HairlineBorderWidth)
+                    .fillMaxHeight()
+                    .background(IptvColors.OutlineVariant),
+            )
 
             Column(
                 modifier = Modifier
@@ -838,31 +908,56 @@ private fun ChannelBrowserScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(TvDimens.HeaderSubtitleGap),
+                    ) {
                         Text(
                             text = currentGroup.name,
                             fontSize = TvDimens.HeaderTitleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = IptvColors.TextPrimary,
+                            letterSpacing = (-0.4).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(TvDimens.HeaderSubtitleGap))
-                        Text(
-                            text = "${currentGroup.channels.size} channel",
-                            fontSize = TvDimens.HeaderSubtitleFontSize,
-                            color = IptvColors.TextMuted,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        IptvColors.SurfaceHigh,
+                                        RoundedCornerShape(50),
+                                    )
+                                    .border(
+                                        TvDimens.HairlineBorderWidth,
+                                        IptvColors.OutlineVariant,
+                                        RoundedCornerShape(50),
+                                    )
+                                    .padding(horizontal = 9.dp, vertical = 2.5.dp),
+                            ) {
+                                Text(
+                                    text = "${currentGroup.channels.size} channel",
+                                    fontSize = TvDimens.HeaderSubtitleFontSize,
+                                    fontWeight = FontWeight.Medium,
+                                    color = IptvColors.Accent,
+                                )
+                            }
+                        }
                     }
-                    Spacer(Modifier.width(TvDimens.HeaderGap))
-                    Text(
-                        text = "OK: Putar · Tahan OK: Favorit · Kiri: Kategori · Back: Keluar",
-                        fontSize = TvDimens.HintFontSize,
-                        color = IptvColors.TextMuted,
-                        maxLines = 1,
-                    )
+                    Spacer(Modifier.width(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        KeyHintChip(keyLabel = "OK", actionLabel = "Putar")
+                        KeyHintChip(keyLabel = "Tahan OK", actionLabel = "Favorit")
+                        KeyHintChip(keyLabel = "Back", actionLabel = "Keluar")
+                    }
                 }
                 Spacer(Modifier.height(TvDimens.HeaderGap))
                 if (currentGroup.channels.isEmpty()) {
@@ -870,18 +965,43 @@ private fun ChannelBrowserScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val emptyCardShape = RoundedCornerShape(TvDimens.CardRadius)
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 380.dp)
+                                .background(IptvColors.Surface, emptyCardShape)
+                                .border(
+                                    TvDimens.HairlineBorderWidth,
+                                    IptvColors.OutlineVariant,
+                                    emptyCardShape,
+                                )
+                                .padding(horizontal = 24.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Text(
                                 text = if (visibleGroups.isEmpty()) {
-                                    "Semua kategori sedang disembunyikan."
+                                    "Semua kategori disembunyikan"
                                 } else {
-                                    "Belum ada channel favorit.\nTahan OK atau tahan sentuh pada channel untuk menambahkan."
+                                    "Belum ada favorit"
                                 },
-                                fontSize = TvDimens.HeaderSubtitleFontSize,
-                                color = IptvColors.TextMuted,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IptvColors.TextPrimary,
                                 textAlign = TextAlign.Center,
                             )
-                            Spacer(Modifier.height(TvDimens.HeaderGap))
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = if (visibleGroups.isEmpty()) {
+                                    "Aktifkan kembali kategori untuk menampilkan daftar channel."
+                                } else {
+                                    "Tahan OK atau tahan sentuh pada channel untuk menambahkannya ke favorit."
+                                },
+                                fontSize = TvDimens.BodyFontSize,
+                                color = IptvColors.TextMuted,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 16.sp,
+                            )
+                            Spacer(Modifier.height(16.dp))
                             if (visibleGroups.isEmpty()) {
                                 TvButton(
                                     text = "Kelola Kategori",
@@ -906,7 +1026,7 @@ private fun ChannelBrowserScreen(
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(TvDimens.GridGap),
                         verticalArrangement = Arrangement.spacedBy(TvDimens.GridGap),
-                        contentPadding = PaddingValues(bottom = TvDimens.GridGap),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 18.dp, start = 2.dp, end = 2.dp),
                     ) {
                         itemsIndexed(
                             items = currentGroup.channels,
@@ -933,41 +1053,51 @@ private fun ChannelBrowserScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xB3000000))
+                    .background(Color(0xB8070A10))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) { closeSettings(restoreFocus = true) },
                 contentAlignment = Alignment.Center,
             ) {
+                val dialogShape = RoundedCornerShape(24.dp)
                 Column(
                     modifier = Modifier
-                        .width(300.dp)
-                        .clip(RoundedCornerShape(TvDimens.CardRadius))
+                        .width(320.dp)
+                        .clip(dialogShape)
                         .background(IptvColors.Surface)
                         .border(
-                            TvDimens.BorderWidth,
+                            TvDimens.HairlineBorderWidth,
                             IptvColors.Outline,
-                            RoundedCornerShape(TvDimens.CardRadius),
+                            dialogShape,
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {},
                         )
-                        .padding(TvDimens.CardPadding),
-                    verticalArrangement = Arrangement.spacedBy(TvDimens.CategoryGap),
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "Pengaturan",
-                        fontSize = TvDimens.LabelFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = IptvColors.TextPrimary,
-                        modifier = Modifier.padding(
-                            horizontal = TvDimens.CategoryPaddingH,
-                            vertical = 4.dp,
-                        ),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp)
+                            .padding(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Pengaturan",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IptvColors.TextPrimary,
+                        )
+                        Text(
+                            text = "Kelola playlist, kategori, server, dan versi app",
+                            fontSize = 10.5.sp,
+                            color = IptvColors.TextMuted,
+                        )
+                    }
                     SettingsMenuItem(
                         text = "Kelola Playlist",
                         onClick = {
@@ -1012,21 +1142,107 @@ private fun ChannelBrowserScreen(
 }
 
 @Composable
+private fun KeyHintChip(
+    keyLabel: String,
+    actionLabel: String,
+) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .background(IptvColors.Surface, shape)
+            .border(TvDimens.HairlineBorderWidth, IptvColors.OutlineVariant, shape)
+            .padding(horizontal = 8.dp, vertical = 3.5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = keyLabel,
+            fontSize = TvDimens.HintFontSize,
+            fontWeight = FontWeight.SemiBold,
+            color = IptvColors.TextPrimary,
+            maxLines = 1,
+        )
+        Text(
+            text = actionLabel,
+            fontSize = TvDimens.HintFontSize,
+            color = IptvColors.TextMuted,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun SettingsMenuItem(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TvButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val highlighted = isFocused || isPressed
+    val shape = RoundedCornerShape(14.dp)
+
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            isPressed -> IptvColors.NavActiveBg.copy(alpha = 0.85f)
+            isFocused -> IptvColors.NavActiveBg
+            else -> IptvColors.SurfaceHigh
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "settingsItemBg",
     )
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) IptvColors.Accent else IptvColors.OutlineVariant,
+        animationSpec = tween(durationMillis = 120),
+        label = "settingsItemBorder",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (highlighted) IptvColors.NavActiveText else IptvColors.TextPrimary,
+        animationSpec = tween(durationMillis = 120),
+        label = "settingsItemContent",
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .background(containerColor, shape)
+            .border(
+                width = if (highlighted) TvDimens.BorderWidth else TvDimens.HairlineBorderWidth,
+                color = borderColor,
+                shape = shape,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = text,
+            fontSize = 12.25.sp,
+            fontWeight = FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "›",
+            fontSize = 15.sp,
+            color = if (highlighted) IptvColors.Accent else IptvColors.TextMuted,
+        )
+    }
 }
 
 @Composable
 private fun CategoryButton(
     name: String,
+    count: Int,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1034,26 +1250,47 @@ private fun CategoryButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
+    val highlighted = isFocused || isPressed
     val shape = RoundedCornerShape(TvDimens.CategoryRadius)
 
-    val containerColor = when {
-        selected -> IptvColors.NavActiveBg
-        isFocused || isPressed -> IptvColors.SurfaceHigh
-        else -> Color.Transparent
-    }
-    val contentColor = when {
-        selected -> IptvColors.NavActiveText
-        isFocused || isPressed -> IptvColors.TextPrimary
-        else -> IptvColors.TextCategory
-    }
-    val borderColor = if (isFocused || isPressed) IptvColors.Accent else Color.Transparent
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            selected -> IptvColors.NavActiveBg
+            highlighted -> IptvColors.SurfaceHigh
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "categoryBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = when {
+            selected -> IptvColors.NavActiveText
+            highlighted -> IptvColors.TextPrimary
+            else -> IptvColors.TextCategory
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "categoryText",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            highlighted -> IptvColors.Accent
+            selected -> IptvColors.Accent.copy(alpha = 0.25f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "categoryBorder",
+    )
 
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .height(TvDimens.CategoryHeight)
             .background(containerColor, shape)
-            .border(TvDimens.BorderWidth, borderColor, shape)
+            .border(
+                width = if (highlighted) TvDimens.BorderWidth else TvDimens.HairlineBorderWidth,
+                color = borderColor,
+                shape = shape,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1061,16 +1298,38 @@ private fun CategoryButton(
                 onClick = onClick,
             )
             .padding(horizontal = TvDimens.CategoryPaddingH),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = name,
             fontSize = TvDimens.CategoryFontSize,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        Box(
+            modifier = Modifier
+                .background(
+                    color = if (selected) {
+                        IptvColors.Accent.copy(alpha = 0.18f)
+                    } else {
+                        IptvColors.SurfaceHighest.copy(alpha = 0.8f)
+                    },
+                    shape = RoundedCornerShape(50),
+                )
+                .padding(horizontal = 6.5.dp, vertical = 1.5.dp),
+        ) {
+            Text(
+                text = count.toString(),
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (selected) IptvColors.NavActiveText else IptvColors.TextMuted,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -1090,23 +1349,49 @@ private fun ChannelTile(
     val isPressed by interactionSource.collectIsPressedAsState()
     val highlighted = isFocused || isPressed
     val shape = RoundedCornerShape(TvDimens.TileRadius)
+    val badgeShape = RoundedCornerShape(TvDimens.BadgeRadius)
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.07f else 1f,
+        targetValue = if (isFocused) 1.045f else 1f,
+        animationSpec = tween(durationMillis = 120),
         label = "channelTileScale",
     )
     var okPressJob by remember { mutableStateOf<Job?>(null) }
     var okLongPressTriggered by remember { mutableStateOf(false) }
 
     val display = remember(channel.name) { parseChannelDisplay(channel.name) }
+    val (badgeBg, badgeFg) = remember(display.title) { channelBadgePalette(display.title) }
     var logoFailed by remember(channel.logoUrl) { mutableStateOf(false) }
+    var logoLoaded by remember(channel.logoUrl) { mutableStateOf(false) }
     val logoUrl = channel.logoUrl?.takeIf { !logoFailed && it.isNotBlank() }
-    val containerColor = if (highlighted) IptvColors.FocusBg else IptvColors.SurfaceHigh
-    val contentColor = if (highlighted) IptvColors.FocusText else IptvColors.TextPrimary
-    val subtitle = when {
-        display.source != null && isCurrent -> "▶ ${display.source}"
-        display.source != null -> display.source
-        isCurrent -> "▶ Sedang diputar"
-        else -> null
+
+    val containerColor by animateColorAsState(
+        targetValue = if (highlighted) IptvColors.FocusBg else IptvColors.SurfaceHigh,
+        animationSpec = tween(durationMillis = 120),
+        label = "channelTileBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (highlighted) IptvColors.FocusText else IptvColors.TextPrimary,
+        animationSpec = tween(durationMillis = 120),
+        label = "channelTileContent",
+    )
+    val mutedColor by animateColorAsState(
+        targetValue = if (highlighted) IptvColors.FocusMuted else IptvColors.TextMuted,
+        animationSpec = tween(durationMillis = 120),
+        label = "channelTileMuted",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            highlighted -> IptvColors.Accent
+            isCurrent -> IptvColors.Accent.copy(alpha = 0.8f)
+            else -> IptvColors.OutlineVariant
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "channelTileBorder",
+    )
+    val borderWidth = when {
+        highlighted -> TvDimens.FocusBorderWidth
+        isCurrent -> TvDimens.BorderWidth
+        else -> TvDimens.HairlineBorderWidth
     }
 
     Box(
@@ -1159,13 +1444,7 @@ private fun ChannelTile(
                 clip = false,
             )
             .background(containerColor, shape)
-            .then(
-                if (isCurrent && !highlighted) {
-                    Modifier.border(TvDimens.BorderWidth, IptvColors.Accent, shape)
-                } else {
-                    Modifier
-                },
-            )
+            .border(borderWidth, borderColor, shape)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1189,50 +1468,112 @@ private fun ChannelTile(
                 Box(
                     modifier = Modifier
                         .size(TvDimens.BadgeSize)
-                        .background(IptvColors.Accent, RoundedCornerShape(TvDimens.BadgeRadius)),
+                        .clip(badgeShape)
+                        .background(if (logoLoaded) Color(0xFFF3F6FB) else badgeBg)
+                        .border(
+                            width = TvDimens.HairlineBorderWidth,
+                            color = if (highlighted) {
+                                Color(0x1A0F172A)
+                            } else {
+                                Color(0x1FFFFFFF)
+                            },
+                            shape = badgeShape,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = channelInitials(display.title),
-                        fontSize = TvDimens.BadgeFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = IptvColors.AccentOn,
-                    )
+                    if (!logoLoaded) {
+                        Text(
+                            text = channelInitials(display.title),
+                            fontSize = TvDimens.BadgeFontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg,
+                        )
+                    }
                     if (logoUrl != null) {
                         AsyncImage(
                             model = logoUrl,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
-                            onError = { logoFailed = true },
+                            onSuccess = { logoLoaded = true },
+                            onError = {
+                                logoLoaded = false
+                                logoFailed = true
+                            },
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(TvDimens.BadgeRadius)),
+                                .padding(if (logoLoaded) 4.dp else 0.dp)
+                                .clip(badgeShape),
                         )
                     }
                 }
-                if (isFavorite) {
-                    Text(
-                        text = "★",
-                        fontSize = TvDimens.FavoriteStarFontSize,
-                        color = if (highlighted) IptvColors.FocusText else IptvColors.Accent,
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = if (highlighted) {
+                                        IptvColors.AccentOn.copy(alpha = 0.12f)
+                                    } else {
+                                        IptvColors.Accent.copy(alpha = 0.18f)
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "▶",
+                                fontSize = 8.sp,
+                                color = if (highlighted) IptvColors.AccentOn else IptvColors.Accent,
+                            )
+                        }
+                    }
+                    if (isFavorite) {
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = if (highlighted) {
+                                        Color(0x26D97706)
+                                    } else {
+                                        Color(0x24FBBF24)
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                )
+                                .padding(horizontal = 5.5.dp, vertical = 1.5.dp),
+                        ) {
+                            Text(
+                                text = "★",
+                                fontSize = 10.sp,
+                                color = if (highlighted) Color(0xFFB45309) else IptvColors.FavoriteGold,
+                            )
+                        }
+                    }
                 }
             }
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
                     text = display.title,
                     fontSize = TvDimens.TileNameFontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = contentColor,
+                    lineHeight = 16.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (subtitle != null) {
-                    Spacer(Modifier.height(1.5.dp))
+                if (display.source != null || isCurrent) {
                     Text(
-                        text = subtitle,
+                        text = when {
+                            display.source != null -> display.source
+                            else -> "Sedang diputar"
+                        },
                         fontSize = TvDimens.TileSourceFontSize,
-                        color = contentColor.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.Medium,
+                        color = mutedColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1240,6 +1581,21 @@ private fun ChannelTile(
             }
         }
     }
+}
+
+private val badgeTonalPairs = listOf(
+    Color(0xFFD3E3FD) to Color(0xFF0B3A75),
+    Color(0xFFD6E8E5) to Color(0xFF0F4C45),
+    Color(0xFFE3DCFA) to Color(0xFF3C2570),
+    Color(0xFFF9DEC9) to Color(0xFF6B3410),
+    Color(0xFFDAE8D4) to Color(0xFF204B1A),
+    Color(0xFFF5D8E5) to Color(0xFF662041),
+)
+
+private fun channelBadgePalette(name: String): Pair<Color, Color> {
+    val normalized = name.trim().lowercase(Locale.ROOT)
+    val index = ((normalized.hashCode() % badgeTonalPairs.size) + badgeTonalPairs.size) % badgeTonalPairs.size
+    return badgeTonalPairs[index]
 }
 
 private data class ChannelDisplay(
