@@ -2,6 +2,17 @@
 
 Dokumen ini merangkum tujuan, struktur, cara build, keputusan, riwayat yang gagal, status, dan next step proyek. Ditulis dari seluruh session OpenCode di workspace ini + pengecekan kode repo per 29 Desember 2026.
 
+## Peran
+
+- Kalo lu OpenCode: fokus fitur, logic, data. UI seadanya. File bersama (config, dependency, navigasi) cuma lu yang ubah.
+- Kalo lu Antigravity: fokus UI/layout/styling. Jangan ubah logic.
+
+## Alur kerja (tiap tugas)
+
+1. Sebelum mulai, baca HANDOFF.md.
+2. Jangan edit area agent lain. Kalo butuh, catat di HANDOFF.md.
+3. Selesai: build, update HANDOFF.md, commit.
+
 ## Aturan kepemilikan agent
 
 - **OpenCode** pegang **fitur, logic, data**.
