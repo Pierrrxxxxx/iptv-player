@@ -2,6 +2,11 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-29 — OpenCode (Impor token .txt + rilis)
+
+- Menambahkan tombol **Impor Token (.txt)** di `GitHubSyncScreen`: memilih file `.txt` lewat file picker Android, membaca maksimal 8 KB, membersihkan BOM/whitespace, memvalidasi token, lalu mengisi field token (tidak di-log). Test `extractGitHubTokenFromText` ditambahkan.
+- Menyiapkan rilis `v1.0.0` lewat workflow `build-debug.yml` (job `build-release`, APK release bertanda tangan + GitHub Release).
+
 ## 2026-12-29 — OpenCode (Dukungan M3U lokal di sync GitHub)
 
 - Sinkron GitHub sekarang mendukung path file M3U lokal (`playlist.m3u`/`.m3u8` atau body diawali `#EXTM3U`), bukan hanya `playlist.json`.

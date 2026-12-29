@@ -97,7 +97,7 @@ Playlist bisa dikelola dari satu file di repo GitHub private, tanpa server sendi
      ```
 
 2. Buat **fine-grained personal access token** di GitHub yang hanya punya akses ke repo tersebut dengan izin **Contents: Read-only** (tidak perlu izin lain).
-3. Di TV/HP buka **Pengaturan → Sinkron GitHub**, isi **Owner**, **Repo**, **Path** (`playlist.json` atau `playlist.m3u`), dan **Token**, lalu pilih **Simpan**.
+3. Di TV/HP buka **Pengaturan → Sinkron GitHub**, isi **Owner**, **Repo**, **Path** (`playlist.json` atau `playlist.m3u`), dan **Token** — token bisa ditempel manual atau diimpor dari file `.txt` berisi token saja lewat tombol **Impor Token (.txt)** — lalu pilih **Simpan**.
 4. File diambil lewat GitHub Contents API (`https://api.github.com/repos/{owner}/{repo}/contents/{path}` dengan `Accept: application/vnd.github.raw+json` dan `Authorization: Bearer <token>`). Sinkron berjalan otomatis saat app dibuka, tiap 15 menit selama app hidup, dan lewat tombol **Sinkron sekarang**.
 
 Catatan:
