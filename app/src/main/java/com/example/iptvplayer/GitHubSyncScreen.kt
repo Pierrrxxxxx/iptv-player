@@ -1,5 +1,7 @@
 package com.example.iptvplayer
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +49,44 @@ internal fun GitHubSyncScreen(
     var hasSavedToken by remember { mutableStateOf(storage.hasGitHubToken()) }
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+
+    fun readTokenFile(uri: android.net.Uri) {
+        val raw = try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val buffer = ByteArray(MAX_TOKEN_FILE_BYTES)
+                var total = 0
+                while (total < buffer.size) {
+                    val read = stream.read(buffer, total, buffer.size - total)
+                    if (read == -1) break
+                    total += read
+                }
+                String(buffer, 0, total, Charsets.UTF_8)
+            } ?: run {
+                message = "File token tidak dapat dibaca."
+                isError = true
+                return
+            }
+        } catch (e: Exception) {
+            message = "File token tidak dapat dibaca."
+            isError = true
+            return
+        }
+        val token = extractGitHubTokenFromText(raw)
+        validateGitHubToken(token)?.let {
+            message = "Isi file bukan token GitHub yang valid. Pastikan file .txt hanya berisi token."
+            isError = true
+            return
+        }
+        tokenInput = token
+        message = "Token dimuat dari file. Tekan Simpan untuk menyimpan terenkripsi."
+        isError = false
+    }
+
+    val tokenFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) readTokenFile(uri)
+    }
 
     fun saveConfig() {
         val configError = validateGitHubConfig(owner, repo, path)
@@ -235,6 +275,10 @@ internal fun GitHubSyncScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TvButton(
+                            text = "Impor Token (.txt)",
+                            onClick = { tokenFilePicker.launch(arrayOf("*/*")) },
+                        )
+                        TvButton(
                             text = "Simpan",
                             onClick = { saveConfig() },
                             primary = true,
@@ -274,3 +318,5 @@ internal fun GitHubSyncScreen(
         }
     }
 }
+
+private const val MAX_TOKEN_FILE_BYTES = 8192

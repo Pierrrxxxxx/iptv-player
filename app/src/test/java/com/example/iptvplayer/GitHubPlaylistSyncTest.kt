@@ -29,6 +29,12 @@ class GitHubPlaylistSyncTest {
     }
 
     @Test
+    fun extractsTokenFromTextFileStripsBomAndWhitespace() {
+        assertEquals("github_pat_abc_123", extractGitHubTokenFromText("\uFEFF  github_pat_abc_123\n"))
+        assertNotNull(validateGitHubToken(extractGitHubTokenFromText("github_pat_ab\ncd")))
+    }
+
+    @Test
     fun parsesPlaylistJsonAndSkipsInvalidOrDuplicateEntries() {
         val body = """
             [

@@ -98,6 +98,13 @@ internal fun validateGitHubToken(raw: String): String? {
 internal fun validateGitHubConfig(owner: String, repo: String, path: String): String? =
     validateGitHubOwner(owner) ?: validateGitHubRepo(repo) ?: validateGitHubPath(path)
 
+/**
+ * Reads a token from a plain .txt file: strips UTF-8 BOM and surrounding whitespace.
+ * Multiple lines / internal whitespace are left intact so validateGitHubToken rejects them.
+ */
+internal fun extractGitHubTokenFromText(raw: String): String =
+    raw.removePrefix("\uFEFF").trim()
+
 internal fun buildGitHubContentsUrl(config: GitHubRepoConfig): String {
     fun encode(value: String): String =
         URLEncoder.encode(value, "UTF-8").replace("+", "%20")
