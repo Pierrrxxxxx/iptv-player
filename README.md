@@ -37,7 +37,7 @@
 | Kelola kategori | Sembunyikan/tampilkan kategori lewat layar `Kelola Kategori`; pengaturan disimpan per playlist. |
 | Header stream | `User-Agent` dan `Referer` dibaca dari `#EXTVLCOPT`, atribut `#EXTINF`, dan suffix header pada URL stream, lalu dikirim saat memutar. |
 | Format video | HLS, DASH, progressive (MP4/MP3), dan MPEG-TS; redirect lintas protokol diizinkan. |
-| DRM Widevine | Parser membaca `#KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha` dan `#KODIPROP:inputstream.adaptive.license_key=URL|Header=Nilai`, lalu meneruskannya ke `MediaItem.DrmConfiguration` (header tidak pernah ditulis ke log). Di **Pengaturan → DRM per Channel** bisa mengisi manual license URL + header per channel secara lokal. Error pemutar menampilkan kode error, HTTP status, dan dukungan Widevine perangkat (L1/L3). Channel tanpa DRM tetap berjalan normal. |
+| DRM Widevine & ClearKey | Parser membaca DRM dari `#KODIPROP` (`license_type`, `license_key=URL|Header=Nilai`) maupun suffix URL `|license_type=...&license_key=...` (format playlist `playlist-rumah`). Widevine diteruskan ke `MediaItem.DrmConfiguration`; ClearKey mendukung `KID:KEY` lokal (satu atau beberapa pasangan) atau license URL. Header tidak pernah ditulis ke log. Di **Pengaturan → DRM per Channel** bisa mengisi manual license URL + header per channel secara lokal. Error pemutar menampilkan kode error, HTTP status, dan dukungan Widevine perangkat (L1/L3). Channel tanpa DRM tetap berjalan normal. |
 | Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
 | Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dipakai saat `tvg-logo` kosong/gagal; logo channel dimuat dengan Coil (Fit, cache memori + disk, decode sesuai ukuran kartu). |
 | Favorit lokal | Tahan **OK** remote atau tahan sentuh pada kartu; disimpan lokal, muncul di kategori `★ Favorit`, dan diurutkan paling atas di kategorinya. |
@@ -165,7 +165,7 @@ Untuk release bertanda tangan di lokal, set environment variable `DEBUG_KEYSTORE
 |---|---|
 | Pencarian channel | Belum |
 | EPG / TV guide dari `url-tvg` | Belum |
-| Dukungan DRM | Widevine (L1/L3) sudah; ClearKey belum |
+| Dukungan DRM | Widevine (L1/L3) dan ClearKey sudah |
 | Picture-in-Picture | Belum |
 | Kunci orang tua / PIN | Belum |
 | Sinkronisasi favorit antar perangkat | Belum |

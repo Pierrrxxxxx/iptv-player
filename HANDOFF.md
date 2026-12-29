@@ -2,6 +2,17 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-29 — OpenCode (DRM dari suffix URL playlist + ClearKey)
+
+- Playlist `playlist-rumah` menaruh DRM di suffix URL (`...mpd|license_type=com.widevine.alpha&license_key=URL&User-Agent=...` / `license_type=clearkey&license_key=KID:KEY`), sebelumnya parser hanya membaca `#KODIPROP` sehingga DRM playlist tidak pernah aktif dan channel harus diisi manual.
+  - `M3uParser.kt`: `splitPipeHeaders` kini mengenali parameter `license_type` dan `license_key` di suffix URL (termasuk URL license dengan query `&`), lalu menggabungkannya dengan `#KODIPROP`; suffix URL menang bila keduanya ada.
+  - `DrmConfig.kt`: `ChannelDrm` punya field `clearKey` dan flag `isClearKey`; `parseKodiLicenseKey` menerima `KID:KEY` (satu atau beberapa pasangan dipisah koma/titik koma) selain URL; tipe `clearkey`/`org.w3.clearkey` dikenali.
+  - `ClearKeySupport.kt`: ClearKey lokal via `DefaultDrmSessionManager` + `LocalMediaDrmCallback` (respons JWK JSON) dan parser DASH kustom yang menyuntikkan Common PSSH berisi KID channel; ClearKey dengan license URL tetap lewat `MediaItem.DrmConfiguration`.
+  - `PlayerScreen.kt`: channel ClearKey lokal memakai `DashMediaSource.Factory` dengan DRM manager dari `ClearKeySupport.kt`; Widevine tetap seperti sebelumnya (license URL + header).
+  - Test ditambah di `M3uParserTest.kt` dan `DrmConfigTest.kt` untuk suffix URL Widevine, ClearKey pipe suffix, dan `KID:KEY` ganda.
+- Catatan untuk playlist: key ClearKey statis bisa rotasi (RCTI terdeteksi berganti KID/key), jadi entri `MNC Group DRM` di `playlist-rumah` diubah memakai license URL Widevine (`adem1.serv00.net/vision/adem_vision2.php?id=<channel>&type=license`) agar sama seperti isi manual dan selalu mengambil key terbaru.
+- Tidak ada perubahan UI/layout; `DrmSettingsScreen` tetap menampilkan DRM playlist apa adanya (`Playlist: DRM lain (clearkey)` untuk ClearKey). Untuk Agy: tidak ada permintaan perubahan tampilan.
+
 ## 2026-12-29 — OpenCode (Perbaikan crash FocusRequester saat simpan DRM)
 
 - Crash `IllegalStateException: FocusRequester is not initialized` saat menyimpan/menutup dialog DRM manual: `DrmSettingsScreen` selalu meminta fokus ke tombol channel pertama setelah dialog ditutup, padahal tombol itu bisa sudah keluar komposisi LazyColumn (daftar di-scroll).

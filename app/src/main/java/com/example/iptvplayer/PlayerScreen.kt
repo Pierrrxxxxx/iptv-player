@@ -70,6 +70,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -152,12 +153,13 @@ fun PlayerScreen(
         volumeOverlayTick += 1
     }
 
-    val mediaSourceFactory = remember(
+    val mediaSourceFactory: MediaSource.Factory = remember(
         context,
         channel.id,
         channel.url,
         channel.userAgent,
         channel.referer,
+        channel.drm,
     ) {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
@@ -167,10 +169,14 @@ fun PlayerScreen(
         channel.referer?.let { referer ->
             httpDataSourceFactory.setDefaultRequestProperties(mapOf("Referer" to referer))
         }
-        DefaultMediaSourceFactory(
-            DefaultDataSource.Factory(context, httpDataSourceFactory),
-            DefaultExtractorsFactory(),
-        )
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+        val clearKey = channel.drm?.clearKey
+        val clearKeyFactory = if (channel.drm?.isClearKey == true && clearKey != null) {
+            buildClearKeyDashSourceFactory(dataSourceFactory, clearKey)
+        } else {
+            null
+        }
+        clearKeyFactory ?: DefaultMediaSourceFactory(dataSourceFactory, DefaultExtractorsFactory())
     }
 
     fun cancelRetryWait() {
@@ -181,8 +187,8 @@ fun PlayerScreen(
     fun loadCurrentMedia(seekToLive: Boolean) {
         pendingLiveSeek = seekToLive
         val mediaItem = buildPlayerMediaItem(channel)
-        if (mediaItem.localConfiguration?.drmConfiguration != null) {
-            Log.d("PlayerScreen", "DRM Widevine aktif untuk channel id=${channel.id}")
+        if (channel.drm != null) {
+            Log.d("PlayerScreen", "DRM aktif untuk channel id=${channel.id}")
         }
         exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
         exoPlayer.prepare()
@@ -843,14 +849,28 @@ private fun retryDelayMs(attempt: Int): Long = when (attempt) {
 private fun buildPlayerMediaItem(channel: Channel): MediaItem {
     val builder = MediaItem.Builder().setUri(channel.url)
     val drm = channel.drm
-    if (drm != null && drm.isWidevine && isSupportedLicenseUrl(drm.licenseUrl)) {
-        val drmBuilder = MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
-            .setLicenseUri(drm.licenseUrl)
-            .setForceDefaultLicenseUri(true)
-        if (drm.headers.isNotEmpty()) {
-            drmBuilder.setLicenseRequestHeaders(drm.headers)
+    if (drm != null) {
+        when {
+            drm.isWidevine && isSupportedLicenseUrl(drm.licenseUrl) -> {
+                val drmBuilder = MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
+                    .setLicenseUri(drm.licenseUrl)
+                    .setForceDefaultLicenseUri(true)
+                if (drm.headers.isNotEmpty()) {
+                    drmBuilder.setLicenseRequestHeaders(drm.headers)
+                }
+                builder.setDrmConfiguration(drmBuilder.build())
+            }
+
+            drm.isClearKey && drm.clearKey.isNullOrBlank() && isSupportedLicenseUrl(drm.licenseUrl) -> {
+                val drmBuilder = MediaItem.DrmConfiguration.Builder(C.CLEARKEY_UUID)
+                    .setLicenseUri(drm.licenseUrl)
+                    .setForceDefaultLicenseUri(true)
+                if (drm.headers.isNotEmpty()) {
+                    drmBuilder.setLicenseRequestHeaders(drm.headers)
+                }
+                builder.setDrmConfiguration(drmBuilder.build())
+            }
         }
-        builder.setDrmConfiguration(drmBuilder.build())
     }
     return builder.build()
 }

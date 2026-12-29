@@ -201,6 +201,61 @@ class M3uParserTest {
     }
 
     @Test
+    fun parsesDrmFromPipeSuffixLikeManualWidevine() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 group-title="MNC Group DRM",Galaxy Premium
+            https://stream.example.com/galaxy.mpd|license_type=com.widevine.alpha&license_key=https://license.example.com/vision?id=48&type=license&User-Agent=referrer=https://www.visionplus.id/
+            """.trimIndent(),
+        )
+
+        val channel = playlist.channels.single()
+        assertEquals("https://stream.example.com/galaxy.mpd", channel.url)
+        assertEquals("https://www.visionplus.id/", channel.referer)
+        val drm = channel.drm
+        assertTrue(drm != null)
+        assertEquals("https://license.example.com/vision?id=48&type=license", drm?.licenseUrl)
+        assertEquals("com.widevine.alpha", drm?.licenseType)
+        assertTrue(drm?.isWidevine == true)
+    }
+
+    @Test
+    fun parsesClearKeyFromPipeSuffixAndKodiProps() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 group-title="MNC Group DRM",ClearKey Pipe
+            https://stream.example.com/a.mpd|license_type=clearkey&license_key=20E9C0C07D8E4123B119FE90DA5BF216:7BE4E50F9C21A5E6BF74FCCC75112805
+            #KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
+            #KODIPROP:inputstream.adaptive.license_key=bbd6776791e24e9c8fbd80aa5abe414f:a5f3ed802fca90a44eb86fc308f05aa2,fc52f523711a41ebace85c0d2924de0e:c7a212d3f79004c3b9a5291c7d0e3145
+            #EXTINF:-1 group-title="MNC Group DRM",ClearKey Kodi
+            https://stream.example.com/b.mpd
+            """.trimIndent(),
+        )
+
+        val pipeDrm = playlist.channels[0].drm
+        assertTrue(pipeDrm != null)
+        assertEquals("clearkey", pipeDrm?.licenseType)
+        assertEquals(
+            "20e9c0c07d8e4123b119fe90da5bf216:7be4e50f9c21a5e6bf74fccc75112805",
+            pipeDrm?.clearKey,
+        )
+        assertTrue(pipeDrm?.isClearKey == true)
+        assertTrue(pipeDrm?.isWidevine == false)
+
+        val kodiDrm = playlist.channels[1].drm
+        assertTrue(kodiDrm != null)
+        assertEquals("org.w3.clearkey", kodiDrm?.licenseType)
+        assertEquals(
+            "bbd6776791e24e9c8fbd80aa5abe414f:a5f3ed802fca90a44eb86fc308f05aa2," +
+                "fc52f523711a41ebace85c0d2924de0e:c7a212d3f79004c3b9a5291c7d0e3145",
+            kodiDrm?.clearKey,
+        )
+        assertTrue(kodiDrm?.isClearKey == true)
+    }
+
+    @Test
     fun nonWidevineLicenseTypeIsNotTreatedAsWidevine() {
         val playlist = M3uParser.parse(
             """

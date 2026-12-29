@@ -4,15 +4,22 @@ import java.util.Locale
 import org.json.JSONObject
 
 internal const val WIDEVINE_LICENSE_TYPE = "com.widevine.alpha"
+internal const val CLEARKEY_LICENSE_TYPE = "clearkey"
 
 /** Konfigurasi DRM yang dibaca dari playlist atau diisi manual per channel. */
 data class ChannelDrm(
     val licenseUrl: String,
     val headers: Map<String, String> = emptyMap(),
     val licenseType: String? = null,
+    /** Daftar pasangan `kid:key` ClearKey, dipisah koma. Kosong untuk license URL biasa. */
+    val clearKey: String? = null,
 ) {
     val isWidevine: Boolean
-        get() = isWidevineLicenseType(licenseType)
+        get() = isWidevineLicenseType(licenseType) && isSupportedLicenseUrl(licenseUrl)
+
+    val isClearKey: Boolean
+        get() = isClearKeyLicenseType(licenseType) &&
+            (!clearKey.isNullOrBlank() || isSupportedLicenseUrl(licenseUrl))
 }
 
 /** Override manual DRM per channel yang disimpan lokal di perangkat. */
@@ -30,30 +37,62 @@ data class ChannelDrmOverride(
 internal data class ParsedDrmLicense(
     val licenseUrl: String,
     val headers: Map<String, String>,
+    val clearKey: String? = null,
 )
 
 internal fun isWidevineLicenseType(licenseType: String?): Boolean =
     licenseType.isNullOrBlank() ||
         licenseType.lowercase(Locale.ROOT).contains("widevine")
 
+internal fun isClearKeyLicenseType(licenseType: String?): Boolean =
+    licenseType?.lowercase(Locale.ROOT)?.contains("clearkey") == true
+
 internal fun isSupportedLicenseUrl(url: String): Boolean =
     url.startsWith("http://", ignoreCase = true) ||
         url.startsWith("https://", ignoreCase = true)
 
+private val clearKeyPairRegex = Regex("""^([0-9a-fA-F]{32}):([0-9a-fA-F]{32})$""")
+
+/** Parses satu atau beberapa pasangan `kid:key` ClearKey (dipisah koma/titik koma). */
+internal fun parseClearKeyPairs(raw: String): List<Pair<String, String>>? {
+    val tokens = raw.split(',', ';')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return null
+    val pairs = ArrayList<Pair<String, String>>(tokens.size)
+    for (token in tokens) {
+        val match = clearKeyPairRegex.matchEntire(token) ?: return null
+        pairs += match.groupValues[1].lowercase(Locale.ROOT) to
+            match.groupValues[2].lowercase(Locale.ROOT)
+    }
+    return pairs
+}
+
+internal fun normalizeClearKey(raw: String): String? =
+    parseClearKeyPairs(raw)?.joinToString(",") { "${it.first}:${it.second}" }
+
 /**
- * Parses `#KODIPROP:inputstream.adaptive.license_key=...`.
+ * Parses `#KODIPROP:inputstream.adaptive.license_key=...` atau suffix URL `license_key=...`.
  *
- * Format yang didukung: `URL|Header=Nilai|Header2=Nilai2`; header juga boleh
- * dipisah `&` seperti format Kodi (`URL|Header=Nilai&Header2=Nilai2`).
+ * Format yang didukung:
+ * - `URL|Header=Nilai|Header2=Nilai2`; header juga boleh dipisah `&` seperti format Kodi.
+ * - `KID:KEY` (atau `kid1:key1,kid2:key2`) untuk ClearKey lokal tanpa license server.
  * Segmen yang bukan header (misalnya request data) diabaikan.
  */
 internal fun parseKodiLicenseKey(raw: String): ParsedDrmLicense? {
     val parts = raw.trim().split('|')
-    val licenseUrl = unquote(parts.firstOrNull().orEmpty())
-    if (!isSupportedLicenseUrl(licenseUrl)) return null
+    val head = unquote(parts.firstOrNull().orEmpty())
+    val headers = parseLicenseKeyHeaders(parts.drop(1))
+    if (isSupportedLicenseUrl(head)) {
+        return ParsedDrmLicense(head, headers)
+    }
+    val clearKey = normalizeClearKey(head) ?: return null
+    return ParsedDrmLicense("", headers, clearKey)
+}
 
+private fun parseLicenseKeyHeaders(parts: List<String>): Map<String, String> {
     val headers = linkedMapOf<String, String>()
-    for (part in parts.drop(1)) {
+    for (part in parts) {
         val segment = part.trim()
         if (segment.isEmpty()) continue
         for (item in segment.split('&')) {
@@ -61,7 +100,7 @@ internal fun parseKodiLicenseKey(raw: String): ParsedDrmLicense? {
             headers[header.first] = header.second
         }
     }
-    return ParsedDrmLicense(licenseUrl, headers)
+    return headers
 }
 
 /** Parses header input manual dari Pengaturan. Mengembalikan null jika ada format salah. */

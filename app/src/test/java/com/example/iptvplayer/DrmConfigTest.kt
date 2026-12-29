@@ -23,6 +23,28 @@ class DrmConfigTest {
     }
 
     @Test
+    fun parsesLocalClearKeyPairsAndRejectsMalformedKeys() {
+        val parsed = parseKodiLicenseKey(
+            "20e9c0c07d8e4123b119fe90da5bf216:7be4e50f9c21a5e6bf74fccc75112805|X-Test=Ya",
+        )
+        assertNotNull(parsed)
+        assertEquals("", parsed?.licenseUrl)
+        assertEquals(
+            "20e9c0c07d8e4123b119fe90da5bf216:7be4e50f9c21a5e6bf74fccc75112805",
+            parsed?.clearKey,
+        )
+        assertEquals(mapOf("X-Test" to "Ya"), parsed?.headers)
+        assertNull(parseKodiLicenseKey("bukan-kunci"))
+        assertNull(parseKodiLicenseKey("20e9c0c0:7be4e50f"))
+        assertNotNull(
+            parseKodiLicenseKey(
+                "20E9C0C07D8E4123B119FE90DA5BF216:7BE4E50F9C21A5E6BF74FCCC75112805," +
+                    "fc52f523711a41ebace85c0d2924de0e:c7a212d3f79004c3b9a5291c7d0e3145",
+            ),
+        )
+    }
+
+    @Test
     fun rejectsInvalidLicenseUrls() {
         assertNull(parseKodiLicenseKey("bukan-url|Header=Value"))
         assertNull(parseKodiLicenseKey("file:///license|Header=Value"))

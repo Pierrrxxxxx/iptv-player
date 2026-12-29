@@ -55,8 +55,8 @@ object M3uParser {
 
     private val pipeUserAgentKeys = setOf("user-agent", "http-user-agent")
     private val pipeRefererKeys = setOf("referer", "referrer", "http-referer", "http-referrer")
-    private val pipeHeaderBoundaryRegex = Regex(
-        """&(?=(?:http-)?(?:user-agent|refer(?:er|rer))\s*=)""",
+    private val pipeParamRegex = Regex(
+        """(?:^|&)\s*((?:http-)?(?:user-agent|refer(?:er|rer))|license_type|license_key)\s*=""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -149,8 +149,8 @@ object M3uParser {
                                 referer = parsedUrl.referer ?: pendingReferer,
                                 logoUrl = pendingLogoUrl,
                                 drm = buildChannelDrm(
-                                    licenseType = pendingDrmLicenseType,
-                                    licenseKey = pendingDrmLicenseKey,
+                                    licenseType = parsedUrl.drmLicenseType ?: pendingDrmLicenseType,
+                                    licenseKey = parsedUrl.drmLicenseKey ?: pendingDrmLicenseKey,
                                 ),
                             )
                         }
@@ -176,10 +176,12 @@ object M3uParser {
         val cleanType = licenseType
             ?.let { unquotePropertyValue(it) }
             ?.takeIf { it.isNotEmpty() }
+            ?: if (parsed.clearKey != null) CLEARKEY_LICENSE_TYPE else null
         return ChannelDrm(
             licenseUrl = parsed.licenseUrl,
             headers = parsed.headers,
             licenseType = cleanType,
+            clearKey = parsed.clearKey,
         )
     }
 
@@ -198,6 +200,8 @@ object M3uParser {
         val url: String,
         val userAgent: String?,
         val referer: String?,
+        val drmLicenseType: String? = null,
+        val drmLicenseKey: String? = null,
     )
 
     private fun splitPipeHeaders(line: String): ParsedStreamUrl {
@@ -207,38 +211,55 @@ object M3uParser {
         val url = line.substring(0, pipeIndex).trim()
         var userAgent: String? = null
         var referer: String? = null
+        var drmLicenseType: String? = null
+        var drmLicenseKey: String? = null
 
         for (segment in line.substring(pipeIndex + 1).split('|')) {
             val trimmedSegment = segment.trim()
             if (trimmedSegment.isEmpty()) continue
 
-            for (part in trimmedSegment.split(pipeHeaderBoundaryRegex)) {
-                val separator = part.indexOf('=')
-                if (separator <= 0) continue
-                val key = part.substring(0, separator).trim().lowercase(Locale.ROOT)
-                val value = part.substring(separator + 1).trim()
+            val matches = pipeParamRegex.findAll(trimmedSegment).toList()
+            for ((index, match) in matches.withIndex()) {
+                val key = match.groupValues[1].trim().lowercase(Locale.ROOT)
+                val valueStart = match.range.last + 1
+                val valueEnd = matches.getOrNull(index + 1)?.range?.first ?: trimmedSegment.length
+                val value = trimmedSegment
+                    .substring(valueStart, valueEnd)
+                    .trim()
+                    .trimEnd('&')
+                    .trim()
                 if (value.isEmpty()) continue
 
-                if (key in pipeUserAgentKeys) {
-                    // Sebagian playlist menulis referer di dalam parameter User-Agent:
-                    // |User-Agent=referrer=https://...
-                    val embeddedReferer = when {
-                        value.startsWith("referrer=", ignoreCase = true) -> value.substringAfter('=')
-                        value.startsWith("referer=", ignoreCase = true) -> value.substringAfter('=')
-                        else -> null
+                when {
+                    key in pipeUserAgentKeys -> {
+                        // Sebagian playlist menulis referer di dalam parameter User-Agent:
+                        // |User-Agent=referrer=https://...
+                        val embeddedReferer = when {
+                            value.startsWith("referrer=", ignoreCase = true) -> value.substringAfter('=')
+                            value.startsWith("referer=", ignoreCase = true) -> value.substringAfter('=')
+                            else -> null
+                        }
+                        if (embeddedReferer != null) {
+                            referer = embeddedReferer.trim().takeIf { it.isNotEmpty() }
+                        } else {
+                            userAgent = value
+                        }
                     }
-                    if (embeddedReferer != null) {
-                        referer = embeddedReferer.trim().takeIf { it.isNotEmpty() }
-                    } else {
-                        userAgent = value
-                    }
-                } else if (key in pipeRefererKeys) {
-                    referer = value
+
+                    key in pipeRefererKeys -> referer = value
+                    key == "license_type" -> drmLicenseType = value
+                    key == "license_key" -> drmLicenseKey = value
                 }
             }
         }
 
-        return ParsedStreamUrl(url, userAgent, referer)
+        return ParsedStreamUrl(
+            url = url,
+            userAgent = userAgent,
+            referer = referer,
+            drmLicenseType = drmLicenseType,
+            drmLicenseKey = drmLicenseKey,
+        )
     }
 
     private fun splitExtInf(extInf: String): Pair<String, String> {
