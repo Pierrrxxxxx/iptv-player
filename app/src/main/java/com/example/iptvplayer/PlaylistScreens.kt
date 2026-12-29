@@ -67,7 +67,7 @@ internal fun PlaylistFormScreen(
     submitLabel: String,
     focusResetKey: Int,
     onCheckUpdate: () -> Unit,
-    onOpenServer: () -> Unit,
+    onOpenGitHubSync: () -> Unit,
     onNameChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -194,8 +194,8 @@ internal fun PlaylistFormScreen(
                             enabled = !isLoading,
                         )
                         TvButton(
-                            text = "Server",
-                            onClick = { if (!isLoading) onOpenServer() },
+                            text = "GitHub",
+                            onClick = { if (!isLoading) onOpenGitHubSync() },
                             enabled = !isLoading,
                         )
                     }
@@ -220,6 +220,7 @@ internal fun DesignTextField(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
     isUrl: Boolean = false,
+    isPassword: Boolean = false,
 ) {
     val focusManager = LocalFocusManager.current
     var isFocused by remember { mutableStateOf(false) }
@@ -238,8 +239,17 @@ internal fun DesignTextField(
             fontSize = TvDimens.InputFontSize,
         ),
         cursorBrush = SolidColor(IptvColors.Accent),
+        visualTransformation = if (isPassword) {
+            androidx.compose.ui.text.input.PasswordVisualTransformation()
+        } else {
+            androidx.compose.ui.text.input.VisualTransformation.None
+        },
         keyboardOptions = KeyboardOptions(
-            keyboardType = if (isUrl) KeyboardType.Uri else KeyboardType.Text,
+            keyboardType = when {
+                isPassword -> KeyboardType.Password
+                isUrl -> KeyboardType.Uri
+                else -> KeyboardType.Text
+            },
             imeAction = ImeAction.Done,
         ),
         keyboardActions = KeyboardActions(
@@ -287,7 +297,7 @@ internal fun PlaylistManagerScreen(
     onRename: (PlaylistSource) -> Unit,
     onEditUrl: (PlaylistSource) -> Unit,
     onDelete: (PlaylistSource) -> Unit,
-    onOpenServer: () -> Unit,
+    onOpenGitHubSync: () -> Unit,
     onBack: () -> Unit,
 ) {
     val addFocusRequester = remember { FocusRequester() }
@@ -346,8 +356,8 @@ internal fun PlaylistManagerScreen(
                             primary = true,
                         )
                         TvButton(
-                            text = "Server",
-                            onClick = onOpenServer,
+                            text = "GitHub",
+                            onClick = onOpenGitHubSync,
                         )
                         TvButton(
                             text = "Kembali",

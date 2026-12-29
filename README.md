@@ -26,7 +26,7 @@
 - **APK release ±2 MB** — native Kotlin + Compose for TV, tanpa WebView dan tanpa SDK iklan/analytics.
 - **Codec bawaan Android lewat Media3 ExoPlayer**, tanpa library FFmpeg/native besar.
 - **R8 minify + resource shrinking** aktif di build release.
-- **Playlist tidak dibundel**: APK hanya menyimpan URL playlist dan sesi server yang dimasukkan sendiri di perangkat.
+- **Playlist tidak dibundel**: APK hanya menyimpan URL playlist, konfigurasi repo GitHub, dan token read-only yang dienkripsi Android Keystore di perangkat.
 
 ## Fitur
 
@@ -41,8 +41,8 @@
 | Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
 | Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dipakai saat `tvg-logo` kosong/gagal; logo channel dimuat dengan Coil (Fit, cache memori + disk, decode sesuai ukuran kartu). |
 | Favorit lokal | Tahan **OK** remote atau tahan sentuh pada kartu; disimpan lokal, muncul di kategori `★ Favorit`, dan diurutkan paling atas di kategorinya. |
-| Server & pairing TV | Pairing device flow dengan kode pendek dari panel owner, token device yang bisa dicabut, dan sinkronisasi setting playlist dari server tiap 60 detik. Salinan lokal tetap dipakai saat server mati; playlist lokal yang ditambah sendiri tidak dihapus. |
-| Error yang jelas | Error pairing/sinkron menampilkan nama class exception dan kode HTTP di UI dan Logcat tanpa mencetak token. Overlay pemutar menampilkan kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
+| Sinkron playlist GitHub private | Owner, repo, path `playlist.json` (`[{"id","name","url"}]`), dan fine-grained token read-only diisi di **Pengaturan → Sinkron GitHub**. Playlist diambil lewat GitHub Contents API (`Accept: application/vnd.github.raw+json`) saat app dibuka, tiap 15 menit, dan lewat tombol **Sinkron sekarang**. Kalau gagal, salinan lokal tetap dipakai. Playlist lokal yang ditambah sendiri tidak dihapus; entri dengan `id` atau `url` sama dengan playlist lama digabung jadi satu entri. Token dienkripsi Android Keystore, tidak masuk log, backup, atau repo. |
+| Error yang jelas | Error sinkron GitHub menampilkan nama class exception dan kode HTTP di UI dan Logcat tanpa mencetak token. Overlay pemutar menampilkan kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
 | Pemutar immersive | Fullscreen landscape, status/navigation bar disembunyikan, layar tetap menyala selama memutar. |
 | Pengaturan DRM | Menu **DRM per Channel** di Pengaturan berisi daftar channel playlist; tiap channel bisa diberi override license URL dan header Widevine manual yang disimpan di perangkat dan dipakai saat memutar. |
 | Overlay auto-hide | Nama channel, resolusi video, dan tombol hilang setelah 4 detik; ketuk layar atau tekan OK untuk menampilkan lagi. |
@@ -50,7 +50,7 @@
 | Volume halus | Volume media sistem tetap dipakai untuk langkah normal; setelah langkah terendah, volume turun halus lewat 13 tingkat gain ExoPlayer sampai ±2% dari langkah terendah sehingga suara tetap bisa sangat pelan. Nilai tersimpan di perangkat dan audio mengikuti audio focus sistem. |
 | Auto reconnect | Saat error jaringan/stream putus/buffering >10 detik: coba ulang dengan jeda 2, 4, 8 detik, maksimal 5 kali; langsung coba lagi saat koneksi kembali; live kembali ke posisi live. HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol **Coba lagi**. |
 | Update dari app | Tombol `Cek update` membaca daftar GitHub Releases (termasuk pre-release), membandingkan versi, menampilkan dialog, mengunduh APK dengan progress, lalu membuka installer lewat FileProvider; Android 8+ meminta izin `REQUEST_INSTALL_PACKAGES`. |
-| Pengaturan | Satu tombol **Pengaturan** di sidebar membuka panel berisi Kelola Playlist, Kelola Kategori, Ubah URL, Server & Pairing TV, dan Cek update; Back menutup panel dan mengembalikan fokus ke tombol. |
+| Pengaturan | Satu tombol **Pengaturan** di sidebar membuka panel berisi Kelola Playlist, Kelola Kategori, DRM per Channel, Ubah URL, Sinkron GitHub, dan Cek update; Back menutup panel dan mengembalikan fokus ke tombol. |
 | Remote & sentuh | Semua tombol dan kartu memakai `Modifier.clickable` native; fokus remote terlihat jelas dan tetap bisa disentuh di HP. |
 | Launcher | Muncul di launcher Android TV (`LEANBACK_LAUNCHER`) dan launcher HP (`LAUNCHER`), dengan ikon dan banner TV kustom. |
 
@@ -72,36 +72,31 @@ APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-pl
 3. Buka APK, install, lalu buka **IPTV Player**.
 4. Aplikasi berjalan landscape; semua kontrol bisa disentuh dan juga mendukung D-pad.
 
-> Butuh **Android 7.0+ (API 24)**. Sertifikat Let's Encrypt dibantu trust anchor `ISRG Root X1` bawaan app agar server tetap bisa diakses di Android 7.0. Jangan memasang APK dari signing key berbeda di atas instalasi lama; uninstall dulu bila perlu.
+> Butuh **Android 7.0+ (API 24)**. CA sistem tetap dipercaya; app hanya menambahkan trust anchor `ISRG Root X1` bawaan app agar `api.github.com` tetap terverifikasi di Android 7.0. Rantai sertifikat yang dicek: `*.github.com` → Let's Encrypt `YE2` → ISRG `Root YE` → `ISRG Root X2` (cross-sign) → `ISRG Root X1`. Jangan memasang APK dari signing key berbeda di atas instalasi lama; uninstall dulu bila perlu.
 
-## Cara memasang server
+## Sinkron playlist dari repo GitHub private
 
-Server Ktor + Postgres ada di direktori [`server/`](server/README.md). Image siap pakai:
+Playlist bisa dikelola dari satu file di repo GitHub private, tanpa server sendiri.
 
-```text
-ghcr.io/pierrrxxxxx/iptv-player-server:tahap1
-```
+1. Buat repo **private** (misalnya `iptv-playlist`) dan file `playlist.json` dengan format:
 
-Image hanya di-build dan di-push oleh GitHub Actions dari branch `main`; tag `:tahap1` dipertahankan agar deployment Altare tidak putus.
+   ```json
+   [
+     {"id": "utama", "name": "Playlist Utama", "url": "https://contoh.example/playlist.m3u"},
+     {"id": "kedua", "name": "Playlist Kedua", "url": "https://contoh.example/kedua.m3u"}
+   ]
+   ```
 
-Ringkasan deploy ke Altare:
+2. Buat **fine-grained personal access token** di GitHub yang hanya punya akses ke repo tersebut dengan izin **Contents: Read-only** (tidak perlu izin lain).
+3. Di TV/HP buka **Pengaturan → Sinkron GitHub**, isi **Owner**, **Repo**, **Path** (`playlist.json`), dan **Token**, lalu pilih **Simpan**.
+4. Playlist diambil lewat GitHub Contents API (`https://api.github.com/repos/{owner}/{repo}/contents/{path}` dengan `Accept: application/vnd.github.raw+json` dan `Authorization: Bearer <token>`). Sinkron berjalan otomatis saat app dibuka, tiap 15 menit selama app hidup, dan lewat tombol **Sinkron sekarang**.
 
-1. Buat database **Postgres 17** (TLS) di Altare.
-2. Buat **Docker App** dengan image `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1`, port `8080`, health check `/healthz`.
-3. Attach database ke app sehingga Altare mengisi `DATABASE_URL` (dan `PG*`).
-4. Isi variables: `OWNER_USERNAME`, `OWNER_PASSWORD_HASH` (hash bcrypt), `SESSION_SECRET` (minimal 32 karakter), opsional `PAIRING_TTL_SECONDS`.
-5. Buka `https://<nama-app>.go.altare.global/healthz` sampai `ok`, lalu login panel owner di `/login`.
+Catatan:
 
-Detail environment, generate hash password, endpoint, dan test lokal ada di [`server/README.md`](server/README.md). Jangan pernah commit `.env`, password, token, atau keystore.
-
-## Cara pairing TV
-
-1. Di TV buka **Pengaturan → Server & Pairing TV**.
-2. Isi URL server HTTPS (contoh `https://<nama-app>.go.altare.global`), isi nama TV, lalu pilih **Mulai Pairing**.
-3. TV menampilkan kode pairing pendek (berlaku ±5 menit).
-4. Di browser buka panel owner `https://<nama-app>.go.altare.global/`, login, lalu setujui atau tolak kode tersebut.
-5. TV melakukan polling; setelah disetujui, token device disimpan di perangkat dan playlist dari server mulai disinkronkan.
-6. Untuk memutus akses, cabut device di panel owner atau pilih **Lepas pairing di TV ini**. Jika token dicabut, TV meminta pairing ulang.
+- Kalau fetch gagal (offline, token ditolak, repo/path tidak ada, rate limit, atau format salah), daftar playlist lokal terakhir tetap dipakai dan error ditampilkan tanpa token.
+- Playlist yang ditambah sendiri di perangkat tidak dihapus. Playlist hasil sinkron sebelumnya di-update berdasarkan `id`; kalau hilang dari `playlist.json` baru dihapus. Entri `playlist.json` yang `id` atau `url`-nya sama dengan playlist lama dari sistem server sebelumnya digabung menjadi satu entri, bukan diduplikasi.
+- Token read-only dienkripsi AES-GCM dengan kunci Android Keystore (tidak bisa diekspor) dan tidak ditulis ke log, backup, atau repo. Menghapus konfigurasi juga menghapus kunci dan ciphertext token.
+- **Rahasia**: jangan pernah commit token ke repo. Token hanya diisi di perangkat.
 
 ## Tombol remote
 
@@ -125,21 +120,20 @@ Detail environment, generate hash password, endpoint, dan test lokal ada di [`se
 - **Bahasa:** Kotlin 2.0.21
 - **UI:** Jetpack Compose for TV (`androidx.tv:tv-material` 1.0.1, Compose BOM 2024.12.01)
 - **Pemutar:** Media3 ExoPlayer 1.5.1 + HLS + DASH + extractor progressive/MPEG-TS
-- **Server:** Ktor + Exposed + Flyway + PostgreSQL (modul `server`)
-- **Lainnya:** Kotlin Coroutines, `SharedPreferences` untuk playlist/favorit/ukuran video/volume halus/sesi server
+- **Sinkron GitHub:** GitHub Contents API + Android Keystore (AES-GCM)
+- **Lainnya:** Kotlin Coroutines, `SharedPreferences` untuk playlist/favorit/ukuran video/volume halus/konfigurasi GitHub, token terenkripsi Keystore
 - **Android:** `minSdk 24` (Android 7.0), `targetSdk 35`, `usesCleartextTraffic` aktif untuk stream playlist
 - **Build:** Gradle 8.9, Android Gradle Plugin 8.7.3, JDK 17, R8 minify + resource shrinking untuk release
 
 ## Build lewat GitHub Actions
 
-Workflow utama ada di [`.github/workflows/build-debug.yml`](.github/workflows/build-debug.yml) dan [`.github/workflows/server.yml`](.github/workflows/server.yml):
+Workflow build ada di [`.github/workflows/build-debug.yml`](.github/workflows/build-debug.yml):
 
 | Trigger | Job | Hasil |
 |---|---|---|
 | Push ke `main` | `build-debug` | Test + `app-debug.apk`, upload artifact `iptv-player-debug-apk` |
 | Push ke `main` | `build-release` | Test + `app-release.apk` R8 bertanda tangan, verifikasi sertifikat sama dengan rilis alpha, upload artifact `iptv-player-release-apk` |
-| Push ke `main` | `test-server` + `build-and-push` | Test server + publish image `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1` |
-| Push branch lain / PR | `build-debug` + `test-server` | Test dan artifact debug; image server tidak di-push |
+| Push branch lain / PR | `build-debug` | Test dan artifact debug |
 | Push tag `v*` | `build-release` | Artifact release + **GitHub Release** dengan `app-release.apk` terlampir (tag mengandung `alpha`/`beta` otomatis pre-release) |
 
 - Signing debug dan release memakai keystore yang sama dengan rilis alpha, disimpan hanya di GitHub Secrets: `DEBUG_KEYSTORE_BASE64`, `DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`.

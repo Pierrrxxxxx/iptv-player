@@ -30,11 +30,13 @@ internal fun Channel.drmOverrideKey(): String = favoriteKey()
 private const val HEX_DIGITS = "0123456789abcdef"
 
 class PlaylistStorage(context: Context) {
-    private val preferences = context.applicationContext
+    private val appContext = context.applicationContext
+    private val preferences = appContext
         .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     init {
         migrateLegacyIfNeeded()
+        migrateLegacyServerSession()
     }
 
     private fun migrateLegacyIfNeeded() {
@@ -218,44 +220,121 @@ class PlaylistStorage(context: Context) {
         }
     }
 
-    fun getServerUrl(): String? = preferences.getString(KEY_SERVER_URL, null)
-
-    fun getDeviceToken(): String? = preferences.getString(KEY_DEVICE_TOKEN, null)
-
-    fun getDeviceId(): String? = preferences.getString(KEY_DEVICE_ID, null)
-
-    fun saveDeviceSession(serverUrl: String, token: String, deviceId: String) {
-        preferences.edit()
-            .putString(KEY_SERVER_URL, normalizeServerUrl(serverUrl))
-            .putString(KEY_DEVICE_TOKEN, token)
-            .putString(KEY_DEVICE_ID, deviceId)
-            .putInt(KEY_SETTINGS_VERSION, 0)
-            .apply()
+    /**
+     * Clears the old server pairing session (including the old plaintext device token) while
+     * keeping every local playlist intact. Old server-managed playlist ids are remembered
+     * separately so the GitHub sync can merge matching id/url entries without creating doubles,
+     * and those playlists are never silently deleted if they are absent from playlist.json.
+     */
+    private fun migrateLegacyServerSession() {
+        val editor = preferences.edit()
+        var changed = false
+        val oldManaged = preferences.getStringSet(KEY_LEGACY_MANAGED_PLAYLIST_IDS, null)
+        if (!oldManaged.isNullOrEmpty()) {
+            val merged = getLegacyServerPlaylistIds() + oldManaged
+            editor.putStringSet(KEY_LEGACY_SERVER_PLAYLIST_IDS, merged)
+            changed = true
+        }
+        for (key in LEGACY_SERVER_KEYS) {
+            if (preferences.contains(key)) {
+                editor.remove(key)
+                changed = true
+            }
+        }
+        if (changed) editor.apply()
     }
 
-    fun clearDeviceToken() {
-        preferences.edit()
-            .remove(KEY_DEVICE_TOKEN)
-            .remove(KEY_DEVICE_ID)
-            .apply()
+    fun getGitHubConfig(): GitHubRepoConfig? {
+        val owner = preferences.getString(KEY_GITHUB_OWNER, null)?.trim().orEmpty()
+        val repo = preferences.getString(KEY_GITHUB_REPO, null)?.trim().orEmpty()
+        val path = preferences.getString(KEY_GITHUB_PATH, null)?.trim().orEmpty()
+        if (owner.isEmpty() || repo.isEmpty() || path.isEmpty()) return null
+        return GitHubRepoConfig(owner = owner, repo = repo, path = path)
     }
 
-    fun getSettingsVersion(): Int = preferences.getInt(KEY_SETTINGS_VERSION, 0)
+    fun getGitHubToken(): String? {
+        val encrypted = preferences.getString(KEY_GITHUB_TOKEN_ENCRYPTED, null) ?: return null
+        val token = TokenVault.decrypt(appContext, encrypted)
+        if (token.isNullOrBlank()) {
+            preferences.edit().remove(KEY_GITHUB_TOKEN_ENCRYPTED).apply()
+            return null
+        }
+        return token
+    }
 
-    fun getLastSettingsJson(): String? = preferences.getString(KEY_LAST_SETTINGS_JSON, null)
-
-    fun getManagedPlaylistIds(): Set<String> =
-        preferences.getStringSet(KEY_MANAGED_PLAYLIST_IDS, emptySet())?.toSet().orEmpty()
+    fun hasGitHubToken(): Boolean = getGitHubToken() != null
 
     /**
-     * Applies server playlists while keeping local-only playlists untouched. Only playlists
-     * previously delivered by the server are updated or removed by this call.
+     * Saves the repository settings. When [token] is null/blank the previously stored
+     * (encrypted) token is kept. Returns false when encryption failed.
      */
-    internal fun applyServerPlaylists(serverPlaylists: List<ServerPlaylist>, version: Int, snapshotJson: String?): ServerPlaylistMerge {
-        val merge = mergeServerPlaylists(
+    fun saveGitHubConfig(owner: String, repo: String, path: String, token: String?): Boolean {
+        val editor = preferences.edit()
+            .putString(KEY_GITHUB_OWNER, owner.trim())
+            .putString(KEY_GITHUB_REPO, repo.trim())
+            .putString(KEY_GITHUB_PATH, normalizeGitHubPath(path))
+            .remove(KEY_GITHUB_ETAG)
+            .remove(KEY_GITHUB_LAST_ERROR)
+        if (!token.isNullOrBlank()) {
+            val encrypted = try {
+                TokenVault.encrypt(appContext, token.trim())
+            } catch (e: Exception) {
+                return false
+            }
+            editor.putString(KEY_GITHUB_TOKEN_ENCRYPTED, encrypted)
+        }
+        editor.apply()
+        return true
+    }
+
+    fun clearGitHubConfig() {
+        preferences.edit()
+            .remove(KEY_GITHUB_OWNER)
+            .remove(KEY_GITHUB_REPO)
+            .remove(KEY_GITHUB_PATH)
+            .remove(KEY_GITHUB_TOKEN_ENCRYPTED)
+            .remove(KEY_GITHUB_ETAG)
+            .remove(KEY_GITHUB_LAST_SUCCESS)
+            .remove(KEY_GITHUB_LAST_ERROR)
+            .remove(KEY_GITHUB_MANAGED_PLAYLIST_IDS)
+            .remove(KEY_LEGACY_SERVER_PLAYLIST_IDS)
+            .apply()
+        TokenVault.deleteKey()
+    }
+
+    fun getGitHubEtag(): String? = preferences.getString(KEY_GITHUB_ETAG, null)
+
+    fun getGitHubLastSuccessAt(): Long? = preferences.getLong(KEY_GITHUB_LAST_SUCCESS, 0L).takeIf { it > 0L }
+
+    fun getGitHubLastError(): String? = preferences.getString(KEY_GITHUB_LAST_ERROR, null)
+
+    fun getGitHubManagedPlaylistIds(): Set<String> =
+        preferences.getStringSet(KEY_GITHUB_MANAGED_PLAYLIST_IDS, emptySet())?.toSet().orEmpty()
+
+    fun getLegacyServerPlaylistIds(): Set<String> =
+        preferences.getStringSet(KEY_LEGACY_SERVER_PLAYLIST_IDS, emptySet())?.toSet().orEmpty()
+
+    fun saveGitHubSyncSuccess(at: Long) {
+        preferences.edit()
+            .putLong(KEY_GITHUB_LAST_SUCCESS, at)
+            .remove(KEY_GITHUB_LAST_ERROR)
+            .apply()
+    }
+
+    fun saveGitHubSyncError(message: String) {
+        preferences.edit().putString(KEY_GITHUB_LAST_ERROR, message).apply()
+    }
+
+    /**
+     * Applies GitHub playlists while keeping local-only playlists untouched. Only playlists
+     * previously managed by this GitHub sync are removed when they disappear from playlist.json.
+     */
+    internal fun applyGitHubPlaylists(remote: List<GitHubPlaylist>, etag: String?): GitHubPlaylistMerge {
+        val merge = mergeGitHubPlaylists(
             local = getPlaylists(),
-            previouslyManagedIds = getManagedPlaylistIds(),
-            server = serverPlaylists,
+            previouslyManagedIds = getGitHubManagedPlaylistIds(),
+            legacyServerIds = getLegacyServerPlaylistIds(),
+            remote = remote,
         )
         savePlaylists(merge.playlists)
         if (merge.removedIds.isNotEmpty()) {
@@ -276,13 +355,13 @@ class PlaylistStorage(context: Context) {
                 preferences.edit().remove(KEY_ACTIVE_PLAYLIST_ID).apply()
             }
         }
-        preferences.edit()
-            .putStringSet(KEY_MANAGED_PLAYLIST_IDS, merge.managedIds)
-            .putInt(KEY_SETTINGS_VERSION, version)
-            .apply {
-                if (snapshotJson != null) putString(KEY_LAST_SETTINGS_JSON, snapshotJson)
-            }
-            .apply()
+        val editor = preferences.edit()
+            .putStringSet(KEY_GITHUB_MANAGED_PLAYLIST_IDS, merge.managedIds)
+            .putStringSet(KEY_LEGACY_SERVER_PLAYLIST_IDS, merge.legacyRemainingIds)
+            .putLong(KEY_GITHUB_LAST_SUCCESS, System.currentTimeMillis())
+            .remove(KEY_GITHUB_LAST_ERROR)
+        if (etag != null) editor.putString(KEY_GITHUB_ETAG, etag) else editor.remove(KEY_GITHUB_ETAG)
+        editor.apply()
         return merge
     }
 
@@ -318,11 +397,25 @@ class PlaylistStorage(context: Context) {
         const val KEY_LEGACY_PLAYLIST_URL = "playlist_url"
         const val KEY_LEGACY_FAVORITE_CHANNELS = "favorite_channels"
 
-        const val KEY_SERVER_URL = "server_url"
-        const val KEY_DEVICE_TOKEN = "device_token"
-        const val KEY_DEVICE_ID = "device_id"
-        const val KEY_SETTINGS_VERSION = "settings_version"
-        const val KEY_MANAGED_PLAYLIST_IDS = "managed_playlist_ids"
-        const val KEY_LAST_SETTINGS_JSON = "last_settings_json"
+        // Key lama sesi server (dihapus lewat migrasi, playlist tidak disentuh).
+        const val KEY_LEGACY_MANAGED_PLAYLIST_IDS = "managed_playlist_ids"
+        val LEGACY_SERVER_KEYS = listOf(
+            "server_url",
+            "device_token",
+            "device_id",
+            "settings_version",
+            "last_settings_json",
+            "managed_playlist_ids",
+        )
+
+        const val KEY_LEGACY_SERVER_PLAYLIST_IDS = "legacy_server_playlist_ids"
+        const val KEY_GITHUB_OWNER = "github_owner"
+        const val KEY_GITHUB_REPO = "github_repo"
+        const val KEY_GITHUB_PATH = "github_path"
+        const val KEY_GITHUB_TOKEN_ENCRYPTED = "github_token_encrypted"
+        const val KEY_GITHUB_ETAG = "github_etag"
+        const val KEY_GITHUB_LAST_SUCCESS = "github_last_success"
+        const val KEY_GITHUB_LAST_ERROR = "github_last_error"
+        const val KEY_GITHUB_MANAGED_PLAYLIST_IDS = "github_managed_playlist_ids"
     }
 }

@@ -13,7 +13,7 @@ import coil.memory.MemoryCache
 class IptvApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
-        ServerSyncManager.get(this).ensureStarted()
+        GitHubSyncManager.get(this).ensureStarted()
     }
 
     override fun newImageLoader(): ImageLoader =

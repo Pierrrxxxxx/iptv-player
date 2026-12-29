@@ -94,7 +94,7 @@ private enum class AppScreen {
     Playlists,
     Categories,
     Drm,
-    Server,
+    GitHubSync,
 }
 
 @Composable
@@ -418,7 +418,7 @@ fun IptvApp(storage: PlaylistStorage) {
         rootView.context.findActivity()?.enableImmersiveMode()
     }
 
-    val syncManager = remember { ServerSyncManager.get(context) }
+    val syncManager = remember { GitHubSyncManager.get(context) }
     LaunchedEffect(Unit) {
         syncManager.playlistUpdates.collect {
             val updatedPlaylists = storage.getPlaylists()
@@ -427,7 +427,7 @@ fun IptvApp(storage: PlaylistStorage) {
             activePlaylist = updatedActive
             activePlaylistId = updatedActive?.id
             drmOverrides = updatedActive?.id?.let { storage.getDrmOverrides(it) } ?: emptyMap()
-            if (updatedActive != null && updatedActive.url != savedUrl && screen != AppScreen.Server) {
+            if (updatedActive != null && updatedActive.url != savedUrl && screen != AppScreen.GitHubSync) {
                 loadPlaylist(updatedActive)
             }
         }
@@ -450,7 +450,7 @@ fun IptvApp(storage: PlaylistStorage) {
         screen = AppScreen.Browser
     }
 
-    BackHandler(enabled = screen == AppScreen.Server) {
+    BackHandler(enabled = screen == AppScreen.GitHubSync) {
         screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup
     }
 
@@ -471,7 +471,7 @@ fun IptvApp(storage: PlaylistStorage) {
             submitLabel = if (editingPlaylistId == null) "Tambah & Simpan" else "Simpan",
             focusResetKey = focusResetKey,
             onCheckUpdate = { startUpdateCheck() },
-            onOpenServer = { screen = AppScreen.Server },
+            onOpenGitHubSync = { screen = AppScreen.GitHubSync },
             onNameChange = {
                 formName = it
                 if (formError != null) formError = null
@@ -495,13 +495,13 @@ fun IptvApp(storage: PlaylistStorage) {
             onRename = { openEditPlaylist(it, PlaylistFormField.Name, AppScreen.Playlists) },
             onEditUrl = { openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Playlists) },
             onDelete = { deletePlaylist(it) },
-            onOpenServer = { screen = AppScreen.Server },
+            onOpenGitHubSync = { screen = AppScreen.GitHubSync },
             onBack = {
                 screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup
             },
         )
 
-        AppScreen.Server -> ServerScreen(
+        AppScreen.GitHubSync -> GitHubSyncScreen(
             storage = storage,
             onBack = { screen = if (activePlaylist != null) AppScreen.Browser else AppScreen.Setup },
         )
@@ -604,7 +604,7 @@ fun IptvApp(storage: PlaylistStorage) {
                     onManagePlaylists = { screen = AppScreen.Playlists },
                     onManageCategories = { screen = AppScreen.Categories },
                     onOpenDrmSettings = { screen = AppScreen.Drm },
-                    onOpenServer = { screen = AppScreen.Server },
+                    onOpenGitHubSync = { screen = AppScreen.GitHubSync },
                     onEditUrl = {
                         activePlaylist?.let {
                             openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Browser)
@@ -781,7 +781,7 @@ private fun ChannelBrowserScreen(
     onManagePlaylists: () -> Unit,
     onManageCategories: () -> Unit,
     onOpenDrmSettings: () -> Unit,
-    onOpenServer: () -> Unit,
+    onOpenGitHubSync: () -> Unit,
     onEditUrl: () -> Unit,
 ) {
     val favoriteChannels = remember(playlist, favoriteKeys) {
@@ -1137,7 +1137,7 @@ private fun ChannelBrowserScreen(
                             color = IptvColors.TextPrimary,
                         )
                         Text(
-                            text = "Kelola playlist, kategori, DRM, server, dan versi app",
+                            text = "Kelola playlist, kategori, DRM, GitHub, dan versi app",
                             fontSize = 10.5.sp,
                             color = IptvColors.TextMuted,
                         )
@@ -1172,10 +1172,10 @@ private fun ChannelBrowserScreen(
                         },
                     )
                     SettingsMenuItem(
-                        text = "Server & Pairing",
+                        text = "Sinkron GitHub",
                         onClick = {
                             closeSettings(restoreFocus = false)
-                            onOpenServer()
+                            onOpenGitHubSync()
                         },
                     )
                     SettingsMenuItem(

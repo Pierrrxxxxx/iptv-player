@@ -19,10 +19,10 @@ Dokumen ini merangkum tujuan, struktur, cara build, keputusan, riwayat yang gaga
 - **Agy** pegang **UI/layout/styling**.
 - **Jangan edit area agent lain.** Kalau butuh perubahan di area lain, catat di `HANDOFF.md`.
 - **File bersama (config, dependency, navigasi) cuma diubah OpenCode.**
-- Area OpenCode (contoh): parser M3U, penyimpanan data/`SharedPreferences`, repository/network client, sync server, updater logic, error/resolusi/scale logic, backend `server/`, unit test.
+- Area OpenCode (contoh): parser M3U, penyimpanan data/`SharedPreferences`, repository/network client, sinkron playlist GitHub, updater logic, error/resolusi/scale logic, unit test.
 - Area Agy (contoh): komponen Compose, layout/focus visual, warna, tipografi, spacing, design token, tampilan layar/dialog, aset visual.
-- File bersama (hanya OpenCode): `settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`, `server/build.gradle.kts`, `server/settings.gradle.kts`, semua file `gradle*`/wrapper, `.github/workflows/*`, `AndroidManifest.xml`, `proguard-rules.pro`, serta **navigasi** (`MainActivity.kt`, `enum AppScreen` dan perpindahan layar di `IptvApp.kt`).
-- Jika file UI juga berisi state/logic (misalnya `IptvApp.kt`, `PlayerScreen.kt`, `ServerScreen.kt`), Agy hanya mengubah bagian tampilan/layout/styling; perubahan logic/fitur/navigasi diminta lewat `HANDOFF.md` untuk dikerjakan OpenCode.
+- File bersama (hanya OpenCode): `settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`, semua file `gradle*`/wrapper, `.github/workflows/*`, `AndroidManifest.xml`, `proguard-rules.pro`, serta **navigasi** (`MainActivity.kt`, `enum AppScreen` dan perpindahan layar di `IptvApp.kt`).
+- Jika file UI juga berisi state/logic (misalnya `IptvApp.kt`, `PlayerScreen.kt`, `GitHubSyncScreen.kt`), Agy hanya mengubah bagian tampilan/layout/styling; perubahan logic/fitur/navigasi diminta lewat `HANDOFF.md` untuk dikerjakan OpenCode.
 
 ## Aturan repo & eksekusi
 
@@ -30,7 +30,6 @@ Dokumen ini merangkum tujuan, struktur, cara build, keputusan, riwayat yang gaga
 - Keystore signing hanya ada di GitHub Secrets: `DEBUG_KEYSTORE_BASE64`, `DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`.
 - **Jangan build/test Gradle di HP.** Semua build dan test lewat GitHub Actions; commit, push, lalu pantau dengan `gh run watch`. Kalau gagal, baca `gh run view --log-failed`.
 - Jangan membuat tag/release kecuali diminta eksplisit.
-- `server/` sengaja berupa Gradle project terpisah dan **tidak** di-`include` di root `settings.gradle.kts`, supaya build APK tidak tersentuh.
 
 ## Tujuan app
 
@@ -40,7 +39,7 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 - Playlist lintas format: HLS, DASH, progressive (MP4/MP3), MPEG-TS; header `User-Agent`/`Referer` dibaca dari M3U/`#EXTVLCOPT`/suffix URL.
 - UI TV kanvas 960×540dp (skala via `LocalDensity`), sidebar kategori, grid 4 kolom, D-pad + sentuh, fokus jelas.
 - Fitur: multi-playlist, favorit lokal, kelola kategori tersembunyi, logo channel (Coil), overlay pemutar auto-hide 4 detik, resolusi video, ukuran video Fit/Zoom/Stretch, auto reconnect, update dari GitHub Releases via FileProvider.
-- Server opsional (Ktor + Postgres + Flyway + Exposed): panel owner HTML, pairing TV device-flow, token device yang bisa dicabut, sinkronisasi playlist ber-version tiap 60 detik. Playlist lokal TV tetap aman.
+- Sinkron playlist dari repo GitHub private lewat Contents API (`Accept: application/vnd.github.raw+json`): owner, repo, path `playlist.json` format `[{"id","name","url"}]`, fine-grained token read-only. Cek saat app dibuka, tiap 15 menit, dan tombol Sinkron sekarang; fallback ke salinan lokal. Token dienkripsi Android Keystore (AES-GCM), tidak masuk log/backup/repo.
 
 ## Struktur
 
@@ -48,7 +47,7 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 .
 ├── app/                              # Modul Android (Kotlin, Compose for TV, Media3)
 │   ├── build.gradle.kts              # minSdk 24, targetSdk 35, version 1.0.0 (code 7), signing CI, R8
-│   ├── proguard-rules.pro            # keep factory HLS/DASH Media3 + nama exception server
+│   ├── proguard-rules.pro            # keep factory HLS/DASH Media3 + nama exception GitHub
 │   └── src/
 │       ├── main/java/com/example/iptvplayer/
 │       │   ├── MainActivity.kt        # activity landscape, immersive, root theme
@@ -57,15 +56,14 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 │       │   ├── DrmConfig.kt           # model DRM, parser license_key/header, JSON override lokal
 │       │   ├── WidevineSupport.kt     # deteksi dukungan Widevine + level L1/L3
 │       │   ├── PlaylistRepository.kt  # fetch playlist via HttpURLConnection
-│       │   ├── PlaylistStorage.kt     # SharedPreferences: playlist, favorit, kategori, DRM override, sesi server
+│       │   ├── PlaylistStorage.kt     # SharedPreferences: playlist, favorit, kategori, DRM override, config GitHub
 │       │   ├── PlayerScreen.kt        # ExoPlayer, overlay, reconnect, resolusi, skala video
 │       │   ├── PlayerErrorDetails.kt  # detail error tanpa URL lengkap
 │       │   ├── PlaylistScreens.kt     # UI kelola playlist/form
 │       │   ├── CategoryManagerScreen.kt
-│       │   ├── ServerScreen.kt        # UI pairing & server
-│       │   ├── ServerClient.kt        # HTTP client server di Dispatchers.IO, error terformat
-│       │   ├── ServerSettings.kt      # validasi URL HTTPS, parsing & merge playlist server
-│       │   ├── ServerSyncManager.kt   # loop sync 60 dtk, state paired/revoked/error
+│       │   ├── GitHubSyncScreen.kt    # UI konfigurasi owner/repo/path/token + Sinkron sekarang
+│       │   ├── GitHubPlaylistSync.kt  # parser playlist.json, merge dedup, client Contents API, loop 15 mnt
+│       │   ├── TokenVault.kt          # enkripsi token AES-GCM via Android Keystore
 │       │   ├── AppUpdate.kt           # cek GitHub Releases & download APK
 │       │   ├── UpdateDialog.kt        # UI update
 │       │   ├── VideoResolution.kt     # label resolusi (FHD/HD/4K)
@@ -73,21 +71,9 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 │       │   ├── DesignTokens.kt, FocusableButton.kt, ActivityUtils.kt
 │       │   └── IptvApplication.kt     # Application + ImageLoader Coil
 │       ├── main/res/                  # ikon, banner TV, network_security_config, ISRG Root X1, file_paths
-│       └── test/java/...              # unit test JUnit4: parser, error, server client/settings, versi
-├── server/                           # Gradle project sendiri (tidak di-include root)
-│   ├── build.gradle.kts              # Ktor 3, Exposed, Flyway, Postgres, bcrypt, task hashPassword
-│   ├── Dockerfile                    # multi-stage Gradle 8.9/JDK17 → JRE 17, port 8080
-│   ├── .env.example, README.md, .dockerignore
-│   └── src/
-│       ├── main/kotlin/com/example/iptvserver/
-│       │   ├── Application.kt         # routing API TV + panel owner, cookie/CSRF, healthz
-│       │   ├── Config.kt              # env, parsing DATABASE_URL/PG*, rate limit, kode pairing
-│       │   ├── Database.kt, Models.kt, Services.kt, Security.kt, Html.kt, HashPassword.kt
-│       └── main/resources/db/migration/V1__init.sql
-│       └── test/kotlin/.../ServerTest.kt
+│       └── test/java/...              # unit test JUnit4: parser, error, GitHub playlist sync, versi
 ├── .github/workflows/
-│   ├── build-debug.yml               # debug APK (semua branch/PR) + release APK (main/tag v*, GitHub Release)
-│   └── server.yml                    # test server + push image GHCR :tahap1 hanya dari main
+│   └── build-debug.yml               # debug APK (semua branch/PR) + release APK (main/tag v*, GitHub Release)
 ├── docs/screenshot-daftar-channel.png
 ├── README.md, LICENSE (MIT), AGENTS.md
 └── settings.gradle.kts, build.gradle.kts, gradle.properties, gradlew*
@@ -98,14 +84,15 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 - `playlists_json`, `active_playlist_id` (migrasi otomatis dari `playlist_url` lama)
 - `favorite_channels_<playlistId>`, `hidden_categories_<playlistId>`, `drm_overrides_<playlistId>`
 - `video_scale_mode`, `player_volume_gain`
-- `server_url`, `device_token`, `device_id`, `settings_version`, `managed_playlist_ids`, `last_settings_json`
+- `github_owner`, `github_repo`, `github_path`, `github_token_encrypted`, `github_etag`, `github_last_success`, `github_last_error`, `github_managed_playlist_ids`, `legacy_server_playlist_ids`
+- Kunci sesi server lama dibersihkan saat migrasi; `playlists_json` tidak disentuh. Sesi server lama (`feat/server-pairing-tahap1`) sudah di-merge, folder `server/` dan workflow `server.yml` dihapus.
 
-### Server & kontrak API
+### Sinkron playlist GitHub
 
-- Env wajib: `OWNER_USERNAME`, `OWNER_PASSWORD_HASH` (bcrypt), `SESSION_SECRET` (≥32 char), plus `DATABASE_URL` atau `PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE/PGSSLMODE`. Opsional `PORT` (default 8080), `PAIRING_TTL_SECONDS` (30–3600, default 300).
-- API TV: `POST /api/device/pair/start`, `POST /api/device/pair/poll` (pakai `deviceCode` rahasia), `GET /api/device/settings?version=N` dengan Bearer token.
-- Panel owner: `/login`, `/logout`, `/` (approve/deny pairing, revoke device), `/playlists` (form playlist), `/healthz`.
-- Migrasi Flyway otomatis saat start/test. Image: `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1` (linux/amd64, Altare).
+- Endpoint: `GET https://api.github.com/repos/{owner}/{repo}/contents/{path}` dengan `Accept: application/vnd.github.raw+json`, `Authorization: Bearer <token>`, `X-GitHub-Api-Version: 2022-11-28`; ETag/`If-None-Match` didukung.
+- Format `playlist.json`: `[{"id","name","url"}]`; entri invalid/duplikat dilewati.
+- Merge: playlist lokal tidak dihapus; hanya playlist yang dikelola sync GitHub (atau id lama dari server) yang di-update/hapus. Entri dengan `id` atau `url` sama dengan playlist lama dari server digabung jadi satu entri. Playlist lama server yang tidak ada di GitHub tetap disimpan.
+- Token fine-grained (Contents: Read-only) dienkripsi AES-GCM dengan kunci Android Keystore; tidak ditulis ke log/backup/repo.
 
 ## Cara build
 
@@ -113,7 +100,6 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 
 - Push/PR/debug: `.github/workflows/build-debug.yml` → `./gradlew testDebugUnitTest assembleDebug` → artifact `iptv-player-debug-apk`.
 - Push ke `main` atau tag `v*`: job `build-release` → `./gradlew testDebugUnitTest assembleRelease` → verifikasi sertifikat SHA-256 `0994bcf5c3e1476aefac6c0c0c54a9bbc42c0d7261d90598f7c370ff81b1eee8` → artifact `iptv-player-release-apk`. Tag `v*` juga membuat GitHub Release (tag mengandung `alpha`/`beta` = pre-release).
-- Server: `.github/workflows/server.yml` → service Postgres 17, `cd server && TEST_DATABASE_URL=... ./gradlew test` → jika lulus dan ref `main`, build & push image `:tahap1` ke GHCR.
 - Pantau: `gh run watch <id>`; log gagal: `gh run view <id> --log-failed`.
 
 ### Build lokal (hanya jika memang dibutuhkan di mesin dengan JDK 17 + Android SDK)
@@ -121,19 +107,9 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 ./gradlew testDebugUnitTest assembleRelease
-
-cd server
-./gradlew test                 # butuh TEST_DATABASE_URL, tanpa itu test di-skip
-./gradlew hashPassword --args='password-anda'
 ```
 
 Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`; tanpa itu build lokal tidak memakai keystore CI.
-
-### Deploy server ke Altare
-
-1. Postgres 17 TLS + attach ke Docker App.
-2. Docker App image `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1`, port 8080, health check `/healthz`.
-3. Set variables owner + session secret; cek `https://<app>.go.altare.global/healthz` → `ok`, login `/login`.
 
 ## Keputusan penting
 
@@ -143,13 +119,10 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 - **Multi-playlist + favorit + kategori tersembunyi** disimpan per playlist; playlist lama dimigrasi otomatis, key lama tidak dihapus.
 - **Layout pasca-submit URL di Android TV**: `windowSoftInputMode="adjustNothing"`, tutup IME + clear focus saat submit, pasang ulang immersive mode, density dihitung dari ukuran layar penuh.
 - **Auto reconnect**: backoff 2/4/8 detik maksimal 5 kali, retry langsung saat jaringan kembali, live kembali ke posisi live, reset setelah stabil/ganti channel; HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol Coba lagi.
-- **Server sinkron playlist saja** (tahap 1): favorit, kategori tersembunyi, dan scale mode tetap lokal. Playlist hasil server di-upsert berdasarkan id; playlist lokal yang tidak pernah dikelola server tidak dihapus. Salinan lokal tetap dipakai saat server mati.
-- **Pairing ala OAuth device flow**: `deviceCode` rahasia untuk polling TV, `userCode` pendek 8 karakter untuk owner; sekali pakai + TTL + rate limit; token device disimpan hash dan bisa dicabut (401 → TV pairing ulang).
-- **Keamanan server**: panel HTML server-rendered mobile-friendly (form playlist, bukan editor JSON), cookie sesi HttpOnly + SameSite=Lax + Secure di HTTPS, CSRF token, tidak ada registrasi publik, seed owner dari env, koneksi database mengikuti format Altare (`DATABASE_URL` / `PG*`), URL server TV wajib `https://`.
 - **Update dari app** membaca `/releases?per_page=30` (termasuk pre-release), membandingkan SemVer, download APK dengan progress, install lewat FileProvider; Android 8+ minta `REQUEST_INSTALL_PACKAGES`.
 - **Signing konsisten**: debug dan release CI memakai keystore yang sama dengan rilis alpha; workflow memverifikasi fingerprint sertifikat sebelum upload. `versionName 1.0.0`, `versionCode 7`; tag `v1.0.0` belum dibuat.
-- **Image server** hanya di-build/push dari `main`, tag `:tahap1` dipertahankan agar deployment Altare tidak putus.
-- **Keamanan error**: pesan error server/pairing menampilkan nama class exception + HTTP status, token Bearer disanitasi; error pemutar hanya menampilkan host tanpa URL lengkap.
+- **Sinkron playlist GitHub**: hanya playlist yang dikelola sync GitHub yang di-update/hapus; playlist lokal aman. Entri dengan `id` atau `url` sama dengan playlist lama server digabung (tidak dobel). Fallback ke salinan lokal saat gagal. Token dienkripsi Android Keystore (AES-GCM), tidak masuk log/backup/repo.
+- **Keamanan error**: pesan error sinkron GitHub menampilkan nama class exception + HTTP status, token disanitasi; error pemutar hanya menampilkan host tanpa URL lengkap.
 - **Volume halus pemutar**: tombol volume memakai langkah `STREAM_MUSIC` sistem sampai langkah terendah yang terdengar, lalu turun lewat 13 tingkat gain ExoPlayer (`PlayerVolume.kt`, ±3 dB per langkah, minimum 1,8% gain) sebelum membisukan sistem; D-pad kiri/kanan saat overlay tertutup memakai jalur yang sama; gain disimpan di `player_volume_gain`; ExoPlayer memakai `AudioAttributes` media/movie dengan audio focus otomatis.
 - **DRM Widevine**: parser membaca `#KODIPROP:inputstream.adaptive.license_type` dan `license_key` (URL + header setelah `|`) ke `Channel.drm`; `PlayerScreen` meneruskan ke `MediaItem.DrmConfiguration` (`C.WIDEVINE_UUID`, `setForceDefaultLicenseUri(true)`, `setLicenseRequestHeaders`). Override manual per channel lewat **Pengaturan → DRM per Channel** disimpan lokal di `drm_overrides_<playlistId>` (JSON per channel key hash, fallback ke DRM playlist jika kosong). Error player menampilkan `ERROR_CODE_DRM_*`, HTTP status, dan dukungan Widevine perangkat (`detectWidevineCapability`, L1/L3); jangan pernah log license URL/header/token.
 
@@ -160,18 +133,7 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 - **Item channel memakai komponen TV yang hanya merespons D-pad** → channel tidak merespons sentuhan; diganti `Modifier.clickable` native + fokus sendiri.
 - **Layout Android TV rusak setelah input URL** karena IME + `adjustResize` + `safeDrawingPadding` menghitung density saat layar menyusut → `adjustNothing`, tutup IME, clear focus, immersive ulang, `imePadding` ganda dihapus.
 - **Parser header pipe suffix** dan flatten error cause sempat salah → commit `562a13b` memperbaiki parsing header dan error cause.
-- **Pairing TV gagal dengan "kesalahan tidak dikenal"**:
-  - Penyebab 1: request blocking `HttpURLConnection` berjalan di Main dispatcher → `NetworkOnMainThreadException`. Diperbaiki dengan `ServerClient` + `withContext(Dispatchers.IO)`.
-  - Penyebab 2: Android 7.0 belum mempercayai ISRG Root X1 (rantai Let's Encrypt) → ditambahkan trust anchor `isrg_root_x1.pem` lewat `network_security_config.xml` tanpa mematikan validasi TLS; ditambah `-keepnames` exception server dan test redaksi token.
-- **Celah pairing** (token bisa diambil dengan kode yang tampil di TV) → dipisah `deviceCode` rahasia vs `userCode` owner; pairing code sekali pakai + TTL + rate limit.
-- **Favorit bisa tertimpa** jika semua setting disinkron satu arah dari server → tahap 1 hanya playlist; favorit/kategori/scale tetap lokal.
-- **Editor JSON di panel owner** merepotkan dari HP → diganti form HTML biasa.
-- **CI server sempat gagal**:
-  - test mengikuti redirect → redirect following dimatikan di test;
-  - assertion JUnit salah versi (JUnit4 vs JUnit5) → dibetulkan;
-  - Exposed belum terhubung ke datasource → diperbaiki;
-  - migrasi harus jalan sebelum truncate DB test → urutan diperbaiki;
-  - API sync playlist internal dibuat `internal` agar test app tidak bocor.
+- **Android 7.0 tidak mempercayai ISRG Root X1 secara bawaan** → trust anchor `isrg_root_x1.pem` ditambahkan lewat `network_security_config.xml` dengan tetap mempertahankan CA sistem. Rantai `api.github.com` dicek: `*.github.com` → Let's Encrypt YE2 → ISRG Root YE → ISRG Root X2 → ISRG Root X1 (terverifikasi dengan root tersebut).
 - **Verifikasi signing release pernah gagal** saat `apksigner`/parsing fingerprint kosong → langkah verifikasi dibuat lebih robust (cek `apksigner` ada, output lengkap saat gagal, pencocokan fingerprint) dan CI `5569509` sukses.
 - **Rilis `v0.3.1-alpha` sempat gagal test parser logo** untuk `tvg-logo` kosong berkutip → diperbaiki di `38ca3b1`.
 - **Perlu uninstall sekali** untuk APK lama yang ditandatangani debug key sementara sebelum signing CI konsisten.
@@ -179,18 +141,17 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 ## Status saat ini
 
 - Branch `main` bersih di commit `5569509` (`Make release signing verification robust`); `origin/main` sinkron.
-- Branch `feat/server-pairing-tahap1` sudah di-merge ke `main` (ref branch masih ada di `27afba1`).
+- Branch `feat/server-pairing-tahap1` sudah di-merge ke `main` (ref branch masih ada di `27afba1`, tidak dihapus).
 - Versi app: `versionName = "1.0.0"`, `versionCode = 7`; tag rilis yang ada baru sampai `v0.3.1-alpha` — **tag `v1.0.0` belum dibuat**.
 - CI terakhir di `main` (`5569509`) hijau:
   - `Build APK` run `52084388474` — artifact `iptv-player-release-apk` (±2.39 MB, signature terverifikasi).
-  - `Test and Publish Server Image` run `52084388569` — image `ghcr.io/pierrrxxxxx/iptv-player-server:tahap1` ter-push.
-- Fitur yang sudah jadi: seluruh fitur di README (playlist M3U + header, multi-playlist, favorit, kategori, logo Coil, pemutar immersive + overlay + resolusi + skala, volume halus + audio focus, DRM Widevine dari `#KODIPROP` + override manual per channel, auto reconnect, updater GitHub Releases, panel Pengaturan, ui TV/HP), server pairing + sinkronisasi playlist, workflow CI debug/release/server, README + LICENSE MIT + screenshot + ikon/banner baru.
+- Fitur yang sudah jadi: seluruh fitur di README (playlist M3U + header, multi-playlist, favorit, kategori, logo Coil, pemutar immersive + overlay + resolusi + skala, volume halus + audio focus, DRM Widevine dari `#KODIPROP` + override manual per channel, auto reconnect, updater GitHub Releases, panel Pengaturan, ui TV/HP), sinkron playlist GitHub private, workflow CI debug/release, README + LICENSE MIT + screenshot + ikon/banner baru.
 - Audit session & repo: tidak ada secret/keystore/URL playlist pribadi yang ter-commit.
 
 ## Next step
 
-1. **Tes manual pairing + ganti playlist di satu TV** memakai APK release artifact dan server yang sudah di-deploy ke Altare (approve `userCode`, cek sync ±60 detik, cek playlist lokal tidak terhapus, cek revoke token → TV minta pairing ulang). Ini belum dilakukan.
-2. Setelah tes manual lolos dan disetujui user: buat tag `v1.0.0` dan push agar GitHub Release final + APK terlampir terbit. (Jangan buat tag tanpa instruksi.)
+1. **Tes manual sinkron GitHub** di perangkat: isi owner/repo/path/token, cek sync saat app dibuka + tiap 15 menit + tombol Sinkron sekarang, cek fallback lokal saat gagal, cek playlist lokal & playlist lama tidak dobel/hilang.
+2. Buat tag rilis hanya setelah instruksi eksplisit user.
 3. Ganti `docs/screenshot-daftar-channel.png` dengan screenshot APK asli bila diinginkan (saat ini dari desain HTML).
 4. Roadmap yang belum dikerjakan: pencarian channel, EPG/TV guide dari `url-tvg`, DRM ClearKey, Picture-in-Picture, kunci orang tua/PIN, sinkronisasi favorit antar perangkat, tema terang/kustom.
 5. Rapikan branch lama `feat/server-pairing-tahap1` jika sudah tidak dipakai (hapus lokal/remote hanya setelah konfirmasi).

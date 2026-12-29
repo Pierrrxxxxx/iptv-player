@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Android 7.0 (API 24) belum mempercayai ISRG Root X1 secara bawaan; root itu baru masuk
-  trust store sistem mulai Android 7.1.1. Sertifikat Let's Encrypt server berantai ke
-  ISRG Root X1 lewat cross-sign ISRG Root X2, jadi tambahkan root tersebut khusus untuk app
-  tanpa mematikan validasi sistem atau mengizinkan bypass TLS.
+  trust store sistem mulai Android 7.1.1. Rantai api.github.com yang dicek (Des 2026):
+  *.github.com -> Let's Encrypt YE2 -> ISRG Root YE -> ISRG Root X2 -> ISRG Root X1.
+  Root X1 ditambahkan sebagai anchor tambahan khusus app; CA sistem tetap dipercaya dan
+  validasi TLS tidak dilemahkan.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">

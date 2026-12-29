@@ -2,6 +2,18 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-29 — OpenCode (Sinkron playlist GitHub private)
+
+- Menghapus sistem server/pairing lama: folder `server/`, `.github/workflows/server.yml`, `ServerClient/ServerSettings/ServerSyncManager/ServerScreen` beserta test-nya. Kunci sesi server lama (termasuk token plaintext) dibersihkan saat migrasi; `playlists_json`, favorit, kategori tersembunyi, DRM override, volume, dan scale mode tidak disentuh. Branch `feat/server-pairing-tahap1` sudah di-merge ke `main` (dicek) dan tidak dihapus.
+- Menambahkan sinkron playlist dari repo GitHub private:
+  - `GitHubPlaylistSync.kt`: parser `playlist.json` format `[{"id","name","url"}]`, validasi config, client GitHub Contents API (`Accept: application/vnd.github.raw+json`, Bearer token, ETag/`If-None-Match`), merge dedup berdasarkan id/url (termasuk playlist lama dari server; tidak dobel), loop 15 menit + cek saat app dibuka + `syncNow()`. Gagal fetch → salinan lokal tetap dipakai.
+  - `TokenVault.kt`: enkripsi token AES-GCM dengan kunci non-exportable Android Keystore; hanya ciphertext+IV di SharedPreferences; token tidak masuk log; backup/transfer dikecualikan lewat `backup_rules.xml` dan `data_extraction_rules.xml`.
+  - `GitHubSyncScreen.kt`: isian Owner, Repo, Path, Token (disamarkan), tombol Simpan, Sinkron sekarang, Hapus Konfigurasi, status/error. Menu Pengaturan "Server & Pairing" diganti "Sinkron GitHub".
+  - Test `GitHubPlaylistSyncTest.kt` (parser, validasi, merge/dedup, redaksi token).
+  - Trust anchor `ISRG Root X1` tetap ada bersama CA sistem; rantai `api.github.com` dicek dan terverifikasi dengan root tersebut (Android 7.0).
+  - `README.md` dan `AGENTS.md` diperbarui.
+- Tampilan `GitHubSyncScreen` dan field token dibuat seadanya; untuk Agy: silakan poles layout/visual tanpa mengubah logika validasi/enkripsi/sync.
+
 ## 2026-12-29 — OpenCode (DRM Widevine)
 
 - Menambahkan dukungan **DRM Widevine**:

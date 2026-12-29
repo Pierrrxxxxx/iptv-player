@@ -1,9 +1,0 @@
-.gradle
-.kotlin
-.git
-build
-.env
-.env.*
-*.iml
-*.jks
-*.keystore
