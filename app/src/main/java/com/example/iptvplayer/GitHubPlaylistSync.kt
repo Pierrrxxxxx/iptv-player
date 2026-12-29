@@ -30,7 +30,7 @@ internal data class GitHubPlaylist(
     val url: String,
 )
 
-internal data class GitHubRepoConfig(
+data class GitHubRepoConfig(
     val owner: String,
     val repo: String,
     val path: String,

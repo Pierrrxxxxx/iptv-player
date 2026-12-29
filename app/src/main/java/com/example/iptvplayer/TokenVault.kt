@@ -33,19 +33,21 @@ internal object TokenVault {
         return Base64.encodeToString(payload, Base64.NO_WRAP)
     }
 
-    fun decrypt(context: Context, encoded: String): String? = try {
-        if (encoded.isBlank()) return null
-        val payload = Base64.decode(encoded, Base64.NO_WRAP)
-        if (payload.size <= 1) return null
-        val ivLength = payload[0].toInt() and 0xFF
-        if (ivLength != IV_LENGTH_BYTES || payload.size <= 1 + ivLength) return null
-        val iv = payload.copyOfRange(1, 1 + ivLength)
-        val ciphertext = payload.copyOfRange(1 + ivLength, payload.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, existingKey() ?: return null, GCMParameterSpec(TAG_LENGTH_BITS, iv))
-        String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-    } catch (e: Exception) {
-        null
+    fun decrypt(context: Context, encoded: String): String? {
+        return try {
+            if (encoded.isBlank()) return null
+            val payload = Base64.decode(encoded, Base64.NO_WRAP)
+            if (payload.size <= 1) return null
+            val ivLength = payload[0].toInt() and 0xFF
+            if (ivLength != IV_LENGTH_BYTES || payload.size <= 1 + ivLength) return null
+            val iv = payload.copyOfRange(1, 1 + ivLength)
+            val ciphertext = payload.copyOfRange(1 + ivLength, payload.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, existingKey() ?: return null, GCMParameterSpec(TAG_LENGTH_BITS, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun deleteKey() {
