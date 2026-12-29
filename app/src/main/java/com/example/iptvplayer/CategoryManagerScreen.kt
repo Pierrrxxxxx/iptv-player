@@ -40,7 +40,7 @@ internal fun CategoryManagerScreen(
 
     LaunchedEffect(groups.size) {
         withFrameNanos { }
-        firstToggleFocusRequester.requestFocus()
+        firstToggleFocusRequester.requestFocusSafely()
     }
 
     ScaledTvCanvas(modifier = Modifier.fillMaxSize()) {

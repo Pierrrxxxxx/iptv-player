@@ -52,16 +52,22 @@ internal fun DrmSettingsScreen(
     onBack: () -> Unit,
 ) {
     val backFocusRequester = remember { FocusRequester() }
-    val firstChannelFocusRequester = remember { FocusRequester() }
+    val channelFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     var editingChannel by remember { mutableStateOf<Channel?>(null) }
+    var focusRequestChannelId by remember { mutableStateOf<Int?>(null) }
     var focusResetKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(focusResetKey, channels.size) {
         withFrameNanos { }
-        if (channels.isNotEmpty()) {
-            firstChannelFocusRequester.requestFocus()
-        } else {
-            backFocusRequester.requestFocus()
+        val targetRequester = focusRequestChannelId?.let { channelFocusRequesters[it] }
+        val firstRequester = channels.firstOrNull()?.let { channelFocusRequesters[it.id] }
+        when {
+            targetRequester != null && targetRequester.requestFocusSafely() -> Unit
+            focusRequestChannelId == null &&
+                firstRequester != null &&
+                firstRequester.requestFocusSafely() -> Unit
+
+            else -> backFocusRequester.requestFocusSafely()
         }
     }
 
@@ -184,11 +190,9 @@ internal fun DrmSettingsScreen(
                                 text = if (override != null) "Edit Manual" else "Atur Manual",
                                 onClick = { editingChannel = channel },
                                 primary = override != null,
-                                modifier = if (channel.id == channels.first().id) {
-                                    Modifier.focusRequester(firstChannelFocusRequester)
-                                } else {
-                                    Modifier
-                                },
+                                modifier = Modifier.focusRequester(
+                                    channelFocusRequesters.getOrPut(channel.id) { FocusRequester() },
+                                ),
                             )
                         }
                     }
@@ -203,10 +207,12 @@ internal fun DrmSettingsScreen(
                 onSave = { override ->
                     onSaveOverride(channel, override)
                     editingChannel = null
+                    focusRequestChannelId = channel.id
                     focusResetKey += 1
                 },
                 onDismiss = {
                     editingChannel = null
+                    focusRequestChannelId = channel.id
                     focusResetKey += 1
                 },
             )
@@ -243,7 +249,7 @@ private fun ChannelDrmEditDialog(
 
     LaunchedEffect(channel.id) {
         withFrameNanos { }
-        licenseFocusRequester.requestFocus()
+        licenseFocusRequester.requestFocusSafely()
     }
 
     fun submit() {

@@ -53,7 +53,7 @@ internal fun UpdateDialogOverlay(
 
     LaunchedEffect(stateKey) {
         withFrameNanos { }
-        focusRequester.requestFocus()
+        focusRequester.requestFocusSafely()
     }
 
     ScaledTvCanvas(

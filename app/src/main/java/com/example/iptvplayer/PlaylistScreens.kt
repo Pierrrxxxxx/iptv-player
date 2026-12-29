@@ -92,9 +92,9 @@ internal fun PlaylistFormScreen(
         withFrameNanos { }
         view.context.findActivity()?.enableImmersiveMode()
         if (focusField == PlaylistFormField.Name) {
-            nameFocusRequester.requestFocus()
+            nameFocusRequester.requestFocusSafely()
         } else {
-            urlFocusRequester.requestFocus()
+            urlFocusRequester.requestFocusSafely()
         }
     }
 
@@ -306,13 +306,13 @@ internal fun PlaylistManagerScreen(
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        addFocusRequester.requestFocus()
+        addFocusRequester.requestFocusSafely()
     }
 
     LaunchedEffect(pendingDelete) {
         if (pendingDelete != null) {
             withFrameNanos { }
-            deleteCancelFocusRequester.requestFocus()
+            deleteCancelFocusRequester.requestFocusSafely()
         }
     }
 

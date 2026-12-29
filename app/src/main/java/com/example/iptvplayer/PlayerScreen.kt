@@ -424,9 +424,9 @@ fun PlayerScreen(
     LaunchedEffect(controlsVisible, hasPlayerError) {
         withFrameNanos { }
         when {
-            hasPlayerError -> errorRetryFocusRequester.requestFocus()
-            controlsVisible -> controlsFocusRequester.requestFocus()
-            else -> rootFocusRequester.requestFocus()
+            hasPlayerError -> errorRetryFocusRequester.requestFocusSafely()
+            controlsVisible -> controlsFocusRequester.requestFocusSafely()
+            else -> rootFocusRequester.requestFocusSafely()
         }
     }
 

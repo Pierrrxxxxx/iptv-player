@@ -700,7 +700,7 @@ private fun BrowserStatusScreen(
 
     LaunchedEffect(errorMessage) {
         if (errorMessage != null) {
-            retryFocusRequester.requestFocus()
+            retryFocusRequester.requestFocusSafely()
         }
     }
 
@@ -837,7 +837,7 @@ private fun ChannelBrowserScreen(
         if (restoreFocus) {
             scope.launch {
                 withFrameNanos { }
-                settingsButtonFocusRequester.requestFocus()
+                settingsButtonFocusRequester.requestFocusSafely()
             }
         }
     }
@@ -849,16 +849,16 @@ private fun ChannelBrowserScreen(
     LaunchedEffect(settingsOpen) {
         if (settingsOpen) {
             withFrameNanos { }
-            settingsFirstItemFocusRequester.requestFocus()
+            settingsFirstItemFocusRequester.requestFocusSafely()
         }
     }
 
     LaunchedEffect(activeCategory, channelIds, focusResetKey) {
         withFrameNanos { }
         if (currentGroup.channels.isNotEmpty()) {
-            firstChannelFocusRequester.requestFocus()
+            firstChannelFocusRequester.requestFocusSafely()
         } else {
-            emptyFocusRequester.requestFocus()
+            emptyFocusRequester.requestFocusSafely()
         }
     }
 

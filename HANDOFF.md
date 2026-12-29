@@ -2,6 +2,13 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-29 — OpenCode (Perbaikan crash FocusRequester saat simpan DRM)
+
+- Crash `IllegalStateException: FocusRequester is not initialized` saat menyimpan/menutup dialog DRM manual: `DrmSettingsScreen` selalu meminta fokus ke tombol channel pertama setelah dialog ditutup, padahal tombol itu bisa sudah keluar komposisi LazyColumn (daftar di-scroll).
+  - Fokus kini dikembalikan ke tombol channel yang barusan diedit (FocusRequester per channel), dengan fallback ke tombol Kembali.
+  - Ditambahkan helper `FocusUtils.kt` (`requestFocusSafely()`) dan semua pemanggilan `requestFocus()` di layar lain diganti agar tidak melempar exception bila node target belum/tidak terpasang (misalnya setelah kembali dari layar DRM, ganti kategori, atau layar berpindah saat frame berjalan).
+- Perubahan menyentuh sedikit baris fokus di `IptvApp.kt`, `PlayerScreen.kt`, `PlaylistScreens.kt`, `CategoryManagerScreen.kt`, `UpdateDialog.kt`; tidak ada perubahan logic/navigasi/data. Untuk Agy: tidak ada permintaan perubahan tampilan.
+
 ## 2026-12-29 — OpenCode (Impor token .txt + rilis)
 
 - Menambahkan tombol **Impor Token (.txt)** di `GitHubSyncScreen`: memilih file `.txt` lewat file picker Android, membaca maksimal 8 KB, membersihkan BOM/whitespace, memvalidasi token, lalu mengisi field token (tidak di-log). Test `extractGitHubTokenFromText` ditambahkan.
