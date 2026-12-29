@@ -33,6 +33,14 @@ internal fun validatePlaylistUrl(rawUrl: String): String? {
 class PlaylistRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    suspend fun parseContent(content: String): Playlist = withContext(ioDispatcher) {
+        val playlist = M3uParser.parse(content)
+        if (playlist.channels.isEmpty()) {
+            throw PlaylistException("Playlist M3U tidak berisi channel yang valid.")
+        }
+        playlist
+    }
+
     suspend fun load(rawUrl: String): Playlist = withContext(ioDispatcher) {
         val url = openUrl(rawUrl)
         val connection = try {

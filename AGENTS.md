@@ -39,7 +39,7 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 - Playlist lintas format: HLS, DASH, progressive (MP4/MP3), MPEG-TS; header `User-Agent`/`Referer` dibaca dari M3U/`#EXTVLCOPT`/suffix URL.
 - UI TV kanvas 960×540dp (skala via `LocalDensity`), sidebar kategori, grid 4 kolom, D-pad + sentuh, fokus jelas.
 - Fitur: multi-playlist, favorit lokal, kelola kategori tersembunyi, logo channel (Coil), overlay pemutar auto-hide 4 detik, resolusi video, ukuran video Fit/Zoom/Stretch, auto reconnect, update dari GitHub Releases via FileProvider.
-- Sinkron playlist dari repo GitHub private lewat Contents API (`Accept: application/vnd.github.raw+json`): owner, repo, path `playlist.json` format `[{"id","name","url"}]`, fine-grained token read-only. Cek saat app dibuka, tiap 15 menit, dan tombol Sinkron sekarang; fallback ke salinan lokal. Token dienkripsi Android Keystore (AES-GCM), tidak masuk log/backup/repo.
+- Sinkron playlist dari repo GitHub private lewat Contents API (`Accept: application/vnd.github.raw+json`): owner, repo, path `playlist.json` format `[{"id","name","url"}]` atau `playlist.m3u` file M3U lokal (channel disimpan di SharedPreferences), fine-grained token read-only. Cek saat app dibuka, tiap 15 menit, dan tombol Sinkron sekarang; fallback ke salinan lokal. Token dienkripsi Android Keystore (AES-GCM), tidak masuk log/backup/repo.
 
 ## Struktur
 
@@ -91,6 +91,7 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 
 - Endpoint: `GET https://api.github.com/repos/{owner}/{repo}/contents/{path}` dengan `Accept: application/vnd.github.raw+json`, `Authorization: Bearer <token>`, `X-GitHub-Api-Version: 2022-11-28`; ETag/`If-None-Match` didukung.
 - Format `playlist.json`: `[{"id","name","url"}]`; entri invalid/duplikat dilewati.
+- Format `playlist.m3u`/`.m3u8` (atau body diawali `#EXTM3U`): diparse dengan `M3uParser`, minimal 1 channel valid; disimpan sebagai `PlaylistSource` dengan `isLocalM3u=true`, id `github-local-m3u`, dan isi file di `local_m3u_content_<id>`. Path remote JSON sebelumnya yang dikelola sync akan dihapus saat beralih ke mode M3U (playlist lokal tetap aman); `Edit URL`/`Ubah URL` disembunyikan untuk playlist M3U lokal.
 - Merge: playlist lokal tidak dihapus; hanya playlist yang dikelola sync GitHub (atau id lama dari server) yang di-update/hapus. Entri dengan `id` atau `url` sama dengan playlist lama dari server digabung jadi satu entri. Playlist lama server yang tidak ada di GitHub tetap disimpan.
 - Token fine-grained (Contents: Read-only) dienkripsi AES-GCM dengan kunci Android Keystore; tidak ditulis ke log/backup/repo.
 

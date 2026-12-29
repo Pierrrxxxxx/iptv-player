@@ -11,6 +11,7 @@ data class PlaylistSource(
     val id: String,
     val name: String,
     val url: String,
+    val isLocalM3u: Boolean = false,
 )
 
 internal fun Channel.favoriteKey(): String {
@@ -73,7 +74,14 @@ class PlaylistStorage(context: Context) {
                     val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
                     val name = item.optString("name").takeIf { it.isNotBlank() } ?: "Playlist"
                     val url = item.optString("url").takeIf { it.isNotBlank() } ?: continue
-                    add(PlaylistSource(id = id, name = name, url = url))
+                    add(
+                        PlaylistSource(
+                            id = id,
+                            name = name,
+                            url = url,
+                            isLocalM3u = item.optBoolean("local_m3u", false),
+                        ),
+                    )
                 }
             }
         } catch (e: Exception) {
@@ -84,12 +92,12 @@ class PlaylistStorage(context: Context) {
     private fun savePlaylists(playlists: List<PlaylistSource>) {
         val array = JSONArray()
         for (playlist in playlists) {
-            array.put(
-                JSONObject()
-                    .put("id", playlist.id)
-                    .put("name", playlist.name)
-                    .put("url", playlist.url),
-            )
+            val item = JSONObject()
+                .put("id", playlist.id)
+                .put("name", playlist.name)
+                .put("url", playlist.url)
+            if (playlist.isLocalM3u) item.put("local_m3u", true)
+            array.put(item)
         }
         preferences.edit().putString(KEY_PLAYLISTS_JSON, array.toString()).apply()
     }
@@ -143,6 +151,7 @@ class PlaylistStorage(context: Context) {
             .remove(favoritePreferencesKey(id))
             .remove(hiddenCategoriesPreferencesKey(id))
             .remove(drmOverridesPreferencesKey(id))
+            .remove(localPlaylistContentKey(id))
             .apply()
 
         val activeId = preferences.getString(KEY_ACTIVE_PLAYLIST_ID, null)
@@ -329,7 +338,14 @@ class PlaylistStorage(context: Context) {
      * Applies GitHub playlists while keeping local-only playlists untouched. Only playlists
      * previously managed by this GitHub sync are removed when they disappear from playlist.json.
      */
-    internal fun applyGitHubPlaylists(remote: List<GitHubPlaylist>, etag: String?): GitHubPlaylistMerge {
+    fun getLocalPlaylistContent(playlistId: String): String? =
+        preferences.getString(localPlaylistContentKey(playlistId), null)
+
+    internal fun applyGitHubPlaylists(
+        remote: List<GitHubPlaylist>,
+        etag: String?,
+        localContents: Map<String, String> = emptyMap(),
+    ): GitHubPlaylistMerge {
         val merge = mergeGitHubPlaylists(
             local = getPlaylists(),
             previouslyManagedIds = getGitHubManagedPlaylistIds(),
@@ -337,6 +353,17 @@ class PlaylistStorage(context: Context) {
             remote = remote,
         )
         savePlaylists(merge.playlists)
+        val contentEditor = preferences.edit()
+        for (id in merge.removedIds) {
+            contentEditor.remove(localPlaylistContentKey(id))
+        }
+        for ((id, content) in localContents) {
+            contentEditor.putString(localPlaylistContentKey(id), content)
+        }
+        for (playlist in merge.playlists) {
+            if (!playlist.isLocalM3u) contentEditor.remove(localPlaylistContentKey(playlist.id))
+        }
+        contentEditor.apply()
         if (merge.removedIds.isNotEmpty()) {
             val editor = preferences.edit()
             for (removedId in merge.removedIds) {
@@ -374,6 +401,9 @@ class PlaylistStorage(context: Context) {
     private fun drmOverridesPreferencesKey(playlistId: String): String =
         "$KEY_DRM_OVERRIDES_PREFIX$playlistId"
 
+    private fun localPlaylistContentKey(playlistId: String): String =
+        "$KEY_LOCAL_M3U_CONTENT_PREFIX$playlistId"
+
     private fun legacyPlaylistName(url: String): String = try {
         URI(url).host
             ?.removePrefix("www.")
@@ -392,6 +422,7 @@ class PlaylistStorage(context: Context) {
         const val KEY_FAVORITE_CHANNELS_PREFIX = "favorite_channels_"
         const val KEY_HIDDEN_CATEGORIES_PREFIX = "hidden_categories_"
         const val KEY_DRM_OVERRIDES_PREFIX = "drm_overrides_"
+        const val KEY_LOCAL_M3U_CONTENT_PREFIX = "local_m3u_content_"
 
         // Key lama sebelum dukungan multi-playlist; dipakai untuk migrasi otomatis.
         const val KEY_LEGACY_PLAYLIST_URL = "playlist_url"

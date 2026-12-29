@@ -55,6 +55,54 @@ class GitHubPlaylistSyncTest {
     }
 
     @Test
+    fun detectsAndBuildsLocalM3uPlaylist() {
+        val body = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="contoh-1" group-title="Rumah",Contoh Channel
+            https://example.com
+        """.trimIndent()
+        assertTrue(isM3uGitHubPlaylist("playlist.m3u", body))
+        assertTrue(isM3uGitHubPlaylist("folder/daftar.M3U8", ""))
+        assertTrue(isM3uGitHubPlaylist("playlist.txt", body))
+        assertFalse(isM3uGitHubPlaylist("playlist.json", "[]"))
+        assertNotNull(parseGitHubM3uPlaylist(body))
+        assertNull(parseGitHubM3uPlaylist("#EXTM3U\n# komentar saja"))
+
+        val entry = buildGitHubLocalM3uPlaylist(
+            GitHubRepoConfig("Owner", "Repo", "/playlist.m3u"),
+            body,
+        )
+        assertNotNull(entry)
+        assertEquals(GITHUB_LOCAL_M3U_ID, entry!!.id)
+        assertEquals("Repo", entry.name)
+        assertEquals("https://github.com/Owner/Repo/blob/HEAD/playlist.m3u", entry.url)
+        assertTrue(entry.isLocalM3u)
+        assertNull(buildGitHubLocalM3uPlaylist(GitHubRepoConfig("Owner", "Repo", "playlist.m3u"), "bukan m3u"))
+    }
+
+    @Test
+    fun mergeLocalM3uReplacesManagedJsonPlaylistAndKeepsLocalUserPlaylist() {
+        val local = listOf(
+            PlaylistSource("local-1", "Lokal", "https://local.example/a.m3u"),
+            PlaylistSource("gh-json", "JSON Lama", "https://old.example/a.m3u"),
+        )
+        val remote = listOf(
+            GitHubPlaylist(
+                id = GITHUB_LOCAL_M3U_ID,
+                name = "playlist-rumah",
+                url = "https://github.com/Pierrrxxxxx/playlist-rumah/blob/HEAD/playlist.m3u",
+                isLocalM3u = true,
+            ),
+        )
+        val merged = mergeGitHubPlaylists(local, setOf("gh-json"), emptySet(), remote)
+        assertEquals(listOf("local-1", GITHUB_LOCAL_M3U_ID), merged.playlists.map { it.id })
+        assertFalse(merged.playlists[0].isLocalM3u)
+        assertTrue(merged.playlists[1].isLocalM3u)
+        assertEquals(setOf("gh-json"), merged.removedIds)
+        assertEquals(setOf(GITHUB_LOCAL_M3U_ID), merged.managedIds)
+    }
+
+    @Test
     fun mergeKeepsLocalPlaylistsAndUpdatesManagedOnes() {
         val local = listOf(
             PlaylistSource("local-1", "Lokal", "https://local.example/a.m3u"),

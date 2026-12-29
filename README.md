@@ -41,7 +41,7 @@
 | Daftar channel | Sidebar kategori + grid 4 kolom, kanvas TV 960×540dp dengan `LocalDensity` yang menyesuaikan layar, aman terhadap safe area/notch. |
 | Kartu channel | Judul dan subjudul diambil dari nama M3U: `RCTI (Vision+)` menjadi **RCTI** / **Vision+**; badge inisial dipakai saat `tvg-logo` kosong/gagal; logo channel dimuat dengan Coil (Fit, cache memori + disk, decode sesuai ukuran kartu). |
 | Favorit lokal | Tahan **OK** remote atau tahan sentuh pada kartu; disimpan lokal, muncul di kategori `★ Favorit`, dan diurutkan paling atas di kategorinya. |
-| Sinkron playlist GitHub private | Owner, repo, path `playlist.json` (`[{"id","name","url"}]`), dan fine-grained token read-only diisi di **Pengaturan → Sinkron GitHub**. Playlist diambil lewat GitHub Contents API (`Accept: application/vnd.github.raw+json`) saat app dibuka, tiap 15 menit, dan lewat tombol **Sinkron sekarang**. Kalau gagal, salinan lokal tetap dipakai. Playlist lokal yang ditambah sendiri tidak dihapus; entri dengan `id` atau `url` sama dengan playlist lama digabung jadi satu entri. Token dienkripsi Android Keystore, tidak masuk log, backup, atau repo. |
+| Sinkron playlist GitHub private | Owner, repo, path `playlist.json` (`[{"id","name","url"}]`) atau `playlist.m3u` (file M3U lokal berisi channel), dan fine-grained token read-only diisi di **Pengaturan → Sinkron GitHub**. Playlist diambil lewat GitHub Contents API (`Accept: application/vnd.github.raw+json`) saat app dibuka, tiap 15 menit, dan lewat tombol **Sinkron sekarang**. Kalau gagal, salinan lokal tetap dipakai. Playlist lokal yang ditambah sendiri tidak dihapus; entri dengan `id` atau `url` sama dengan playlist lama digabung jadi satu entri. Token dienkripsi Android Keystore, tidak masuk log, backup, atau repo. |
 | Error yang jelas | Error sinkron GitHub menampilkan nama class exception dan kode HTTP di UI dan Logcat tanpa mencetak token. Overlay pemutar menampilkan kode error, penyebab, status HTTP, dan host saja (tanpa URL lengkap). |
 | Pemutar immersive | Fullscreen landscape, status/navigation bar disembunyikan, layar tetap menyala selama memutar. |
 | Pengaturan DRM | Menu **DRM per Channel** di Pengaturan berisi daftar channel playlist; tiap channel bisa diberi override license URL dan header Widevine manual yang disimpan di perangkat dan dipakai saat memutar. |
@@ -78,23 +78,33 @@ APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-pl
 
 Playlist bisa dikelola dari satu file di repo GitHub private, tanpa server sendiri.
 
-1. Buat repo **private** (misalnya `iptv-playlist`) dan file `playlist.json` dengan format:
+1. Buat repo **private** (misalnya `playlist-rumah`) dan salah satu file berikut:
+   - `playlist.json` berisi daftar URL playlist:
 
-   ```json
-   [
-     {"id": "utama", "name": "Playlist Utama", "url": "https://contoh.example/playlist.m3u"},
-     {"id": "kedua", "name": "Playlist Kedua", "url": "https://contoh.example/kedua.m3u"}
-   ]
-   ```
+     ```json
+     [
+       {"id": "utama", "name": "Playlist Utama", "url": "https://contoh.example/playlist.m3u"},
+       {"id": "kedua", "name": "Playlist Kedua", "url": "https://contoh.example/kedua.m3u"}
+     ]
+     ```
+
+   - `playlist.m3u` berisi file M3U lokal dengan channel langsung di dalamnya:
+
+     ```m3u
+     #EXTM3U
+     #EXTINF:-1 tvg-id="contoh-1" group-title="Rumah",Contoh Channel
+     https://contoh.example/stream.m3u8
+     ```
 
 2. Buat **fine-grained personal access token** di GitHub yang hanya punya akses ke repo tersebut dengan izin **Contents: Read-only** (tidak perlu izin lain).
-3. Di TV/HP buka **Pengaturan → Sinkron GitHub**, isi **Owner**, **Repo**, **Path** (`playlist.json`), dan **Token**, lalu pilih **Simpan**.
-4. Playlist diambil lewat GitHub Contents API (`https://api.github.com/repos/{owner}/{repo}/contents/{path}` dengan `Accept: application/vnd.github.raw+json` dan `Authorization: Bearer <token>`). Sinkron berjalan otomatis saat app dibuka, tiap 15 menit selama app hidup, dan lewat tombol **Sinkron sekarang**.
+3. Di TV/HP buka **Pengaturan → Sinkron GitHub**, isi **Owner**, **Repo**, **Path** (`playlist.json` atau `playlist.m3u`), dan **Token**, lalu pilih **Simpan**.
+4. File diambil lewat GitHub Contents API (`https://api.github.com/repos/{owner}/{repo}/contents/{path}` dengan `Accept: application/vnd.github.raw+json` dan `Authorization: Bearer <token>`). Sinkron berjalan otomatis saat app dibuka, tiap 15 menit selama app hidup, dan lewat tombol **Sinkron sekarang**.
 
 Catatan:
 
 - Kalau fetch gagal (offline, token ditolak, repo/path tidak ada, rate limit, atau format salah), daftar playlist lokal terakhir tetap dipakai dan error ditampilkan tanpa token.
-- Playlist yang ditambah sendiri di perangkat tidak dihapus. Playlist hasil sinkron sebelumnya di-update berdasarkan `id`; kalau hilang dari `playlist.json` baru dihapus. Entri `playlist.json` yang `id` atau `url`-nya sama dengan playlist lama dari sistem server sebelumnya digabung menjadi satu entri, bukan diduplikasi.
+- Mode `playlist.m3u`: file dibaca sebagai M3U (terdeteksi dari ekstensi `.m3u`/`.m3u8` atau diawali `#EXTM3U`), channel disimpan lokal di perangkat, dan muncul sebagai satu playlist hasil sinkron. Path diisi `playlist.m3u`; file ini menggantikan playlist hasil sinkron sebelumnya (playlist lokal milikmu tetap aman).
+- Playlist yang ditambah sendiri di perangkat tidak dihapus. Playlist hasil sinkron sebelumnya di-update berdasarkan `id`; kalau hilang dari file remote baru dihapus. Entri `playlist.json` yang `id` atau `url`-nya sama dengan playlist lama dari sistem server sebelumnya digabung menjadi satu entri, bukan diduplikasi.
 - Token read-only dienkripsi AES-GCM dengan kunci Android Keystore (tidak bisa diekspor) dan tidak ditulis ke log, backup, atau repo. Menghapus konfigurasi juga menghapus kunci dan ciphertext token.
 - **Rahasia**: jangan pernah commit token ke repo. Token hanya diisi di perangkat.
 

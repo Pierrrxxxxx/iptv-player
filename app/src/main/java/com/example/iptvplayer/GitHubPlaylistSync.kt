@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +29,10 @@ internal data class GitHubPlaylist(
     val id: String,
     val name: String,
     val url: String,
+    val isLocalM3u: Boolean = false,
 )
+
+internal const val GITHUB_LOCAL_M3U_ID = "github-local-m3u"
 
 data class GitHubRepoConfig(
     val owner: String,
@@ -71,7 +75,7 @@ internal fun validateGitHubRepo(raw: String): String? {
 
 internal fun validateGitHubPath(raw: String): String? {
     val path = normalizeGitHubPath(raw)
-    if (path.isEmpty()) return "Path playlist.json tidak boleh kosong."
+    if (path.isEmpty()) return "Path file playlist tidak boleh kosong."
     if (path.length > 512) return "Path terlalu panjang."
     if (path.contains('\\') || path.contains('?') || path.contains('#') || path.any { it.isISOControl() }) {
         return "Path hanya boleh berisi nama folder dan file."
@@ -129,6 +133,37 @@ internal fun parseGitHubPlaylists(body: String): List<GitHubPlaylist>? {
     return result
 }
 
+internal fun isM3uGitHubPlaylist(path: String, body: String): Boolean {
+    val lowerPath = normalizeGitHubPath(path).lowercase(Locale.ROOT)
+    if (lowerPath.endsWith(".m3u") || lowerPath.endsWith(".m3u8")) return true
+    return body.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        .startsWith("#EXTM3U", ignoreCase = true)
+}
+
+/**
+ * Parses an M3U file fetched from GitHub. Returns null when the content has no valid channel.
+ */
+internal fun parseGitHubM3uPlaylist(body: String): Playlist? {
+    val playlist = M3uParser.parse(body)
+    return playlist.takeIf { it.channels.isNotEmpty() }
+}
+
+internal fun buildGitHubLocalM3uPlaylist(
+    config: GitHubRepoConfig,
+    body: String,
+): GitHubPlaylist? {
+    if (parseGitHubM3uPlaylist(body) == null) return null
+    val owner = config.owner.trim()
+    val repo = config.repo.trim()
+    val path = normalizeGitHubPath(config.path)
+    return GitHubPlaylist(
+        id = GITHUB_LOCAL_M3U_ID,
+        name = repo.ifBlank { "GitHub M3U" },
+        url = "https://github.com/$owner/$repo/blob/HEAD/$path",
+        isLocalM3u = true,
+    )
+}
+
 /**
  * Merges remote GitHub playlists without ever deleting playlists that were not previously
  * managed by this sync (or by the legacy server pairing). A remote entry that has the same id
@@ -164,7 +199,12 @@ internal fun mergeGitHubPlaylists(
         }
         if (matchIndex >= 0) {
             val remoteEntry = unmatchedRemote.removeAt(matchIndex)
-            result += PlaylistSource(playlist.id, remoteEntry.name, remoteEntry.url)
+            result += PlaylistSource(
+                id = playlist.id,
+                name = remoteEntry.name,
+                url = remoteEntry.url,
+                isLocalM3u = remoteEntry.isLocalM3u,
+            )
             if (wasManaged || wasLegacyServer) {
                 managedIds += playlist.id
             }
@@ -178,7 +218,12 @@ internal fun mergeGitHubPlaylists(
 
     for (entry in unmatchedRemote) {
         if (result.any { it.id == entry.id || it.url == entry.url }) continue
-        result += PlaylistSource(entry.id, entry.name, entry.url)
+        result += PlaylistSource(
+            id = entry.id,
+            name = entry.name,
+            url = entry.url,
+            isLocalM3u = entry.isLocalM3u,
+        )
         managedIds += entry.id
     }
 
@@ -231,7 +276,11 @@ internal fun formatGitHubFailure(prefix: String, error: Throwable, token: String
 
 internal sealed interface GitHubFetchResult {
     data object NotModified : GitHubFetchResult
-    data class Updated(val playlists: List<GitHubPlaylist>, val etag: String?) : GitHubFetchResult
+    data class Updated(
+        val playlists: List<GitHubPlaylist>,
+        val etag: String?,
+        val localM3uContent: Map<String, String> = emptyMap(),
+    ) : GitHubFetchResult
 }
 
 internal class GitHubPlaylistClient(
@@ -280,7 +329,7 @@ internal class GitHubPlaylistClient(
                         if (read == -1) break
                         total += read
                         if (total > MAX_RESPONSE_CHARS) {
-                            throw GitHubSyncException("Isi playlist.json terlalu besar.")
+                            throw GitHubSyncException("Isi file playlist terlalu besar.")
                         }
                         builder.append(buffer, 0, read)
                     }
@@ -290,12 +339,26 @@ internal class GitHubPlaylistClient(
             when (status) {
                 304 -> GitHubFetchResult.NotModified
                 200 -> {
-                    val playlists = parseGitHubPlaylists(body)
-                        ?: throw GitHubSyncException(
-                            "Format playlist.json tidak valid. Harus array JSON [{id,name,url}].",
-                            httpStatus = status,
+                    val etag = connection.getHeaderField("ETag")
+                    if (isM3uGitHubPlaylist(config.path, body)) {
+                        val entry = buildGitHubLocalM3uPlaylist(config, body)
+                            ?: throw GitHubSyncException(
+                                "File M3U tidak berisi channel yang valid.",
+                                httpStatus = status,
+                            )
+                        GitHubFetchResult.Updated(
+                            playlists = listOf(entry),
+                            etag = etag,
+                            localM3uContent = mapOf(entry.id to body),
                         )
-                    GitHubFetchResult.Updated(playlists, connection.getHeaderField("ETag"))
+                    } else {
+                        val playlists = parseGitHubPlaylists(body)
+                            ?: throw GitHubSyncException(
+                                "Format playlist.json tidak valid. Harus array JSON [{id,name,url}].",
+                                httpStatus = status,
+                            )
+                        GitHubFetchResult.Updated(playlists, etag)
+                    }
                 }
                 401 -> throw GitHubSyncException(
                     "Token GitHub ditolak (HTTP 401). Periksa token read-only.",
@@ -306,7 +369,7 @@ internal class GitHubPlaylistClient(
                     httpStatus = status,
                 )
                 404 -> throw GitHubSyncException(
-                    "Repo atau path playlist.json tidak ditemukan, atau token tidak punya akses (HTTP 404).",
+                    "Repo atau path file playlist tidak ditemukan, atau token tidak punya akses (HTTP 404).",
                     httpStatus = status,
                 )
                 else -> throw GitHubSyncException(
@@ -336,7 +399,7 @@ internal class GitHubPlaylistClient(
     private companion object {
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 15_000
-        const val MAX_RESPONSE_CHARS = 512 * 1024
+        const val MAX_RESPONSE_CHARS = 2 * 1024 * 1024
     }
 }
 
@@ -446,7 +509,11 @@ internal class GitHubSyncManager private constructor(context: Context) {
                         )
                     }
                     is GitHubFetchResult.Updated -> {
-                        val merge = storage.applyGitHubPlaylists(result.playlists, result.etag)
+                        val merge = storage.applyGitHubPlaylists(
+                            result.playlists,
+                            result.etag,
+                            result.localM3uContent,
+                        )
                         val now = System.currentTimeMillis()
                         _state.value = _state.value.copy(
                             syncing = false,

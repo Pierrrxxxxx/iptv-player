@@ -447,10 +447,12 @@ internal fun PlaylistManagerScreen(
                                         text = "Ganti Nama",
                                         onClick = { onRename(playlist) },
                                     )
-                                    TvButton(
-                                        text = "Edit URL",
-                                        onClick = { onEditUrl(playlist) },
-                                    )
+                                    if (!playlist.isLocalM3u) {
+                                        TvButton(
+                                            text = "Edit URL",
+                                            onClick = { onEditUrl(playlist) },
+                                        )
+                                    }
                                     TvButton(
                                         text = "Hapus",
                                         onClick = { pendingDelete = playlist },

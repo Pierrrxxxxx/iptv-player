@@ -2,6 +2,16 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-29 — OpenCode (Dukungan M3U lokal di sync GitHub)
+
+- Sinkron GitHub sekarang mendukung path file M3U lokal (`playlist.m3u`/`.m3u8` atau body diawali `#EXTM3U`), bukan hanya `playlist.json`.
+  - `GitHubPlaylistSync.kt`: deteksi M3U via ekstensi/isi, parse dengan `M3uParser` (minimal 1 channel), hasilkan `GitHubPlaylist` id `github-local-m3u` dengan flag `isLocalM3u`; isi file dikirim ke storage lewat `localM3uContent`. Batas respons dinaikkan ke 2 MB.
+  - `PlaylistStorage.kt`: `PlaylistSource.isLocalM3u` disimpan sebagai `local_m3u`, isi file di `local_m3u_content_<id>` (ikut terhapus saat playlist dihapus/diganti mode JSON).
+  - `PlaylistRepository.kt` + `IptvApp.kt`: playlist M3U lokal diparse dari SharedPreferences tanpa fetch jaringan; sinkron ulang otomatis memuat ulang playlist aktif; tombol Edit URL/Ubah URL disembunyikan untuk playlist M3U lokal.
+  - `GitHubSyncScreen.kt`: teks path/format diperbarui untuk `playlist.json` dan `playlist.m3u`.
+  - Test `GitHubPlaylistSyncTest.kt` ditambah untuk deteksi/parse M3U lokal dan merge yang menggantikan playlist JSON managed tanpa menghapus playlist lokal pengguna.
+  - Repo `playlist-rumah` (private) sudah berisi contoh `playlist.m3u` + README; upload file M3U lokal ke repo lalu isi path `playlist.m3u` di app.
+
 ## 2026-12-29 — OpenCode (Sinkron playlist GitHub private)
 
 - Menghapus sistem server/pairing lama: folder `server/`, `.github/workflows/server.yml`, `ServerClient/ServerSettings/ServerSyncManager/ServerScreen` beserta test-nya. Kunci sesi server lama (termasuk token plaintext) dibersihkan saat migrasi; `playlists_json`, favorit, kategori tersembunyi, DRM override, volume, dan scale mode tidak disentuh. Branch `feat/server-pairing-tahap1` sudah di-merge ke `main` (dicek) dan tidak dihapus.

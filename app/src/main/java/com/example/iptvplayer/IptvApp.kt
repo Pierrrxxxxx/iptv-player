@@ -156,15 +156,17 @@ fun IptvApp(storage: PlaylistStorage) {
         }
 
         val url = source.url.trim()
-        val validationError = validatePlaylistUrl(url)
-        if (validationError != null) {
-            loadRequestId += 1
-            playlist = null
-            savedUrl = url
-            isLoading = false
-            errorMessage = validationError
-            screen = AppScreen.Browser
-            return
+        if (!source.isLocalM3u) {
+            val validationError = validatePlaylistUrl(url)
+            if (validationError != null) {
+                loadRequestId += 1
+                playlist = null
+                savedUrl = url
+                isLoading = false
+                errorMessage = validationError
+                screen = AppScreen.Browser
+                return
+            }
         }
 
         val requestId = ++loadRequestId
@@ -173,7 +175,15 @@ fun IptvApp(storage: PlaylistStorage) {
         savedUrl = url
         scope.launch {
             try {
-                val loaded = repository.load(url)
+                val loaded = if (source.isLocalM3u) {
+                    val content = storage.getLocalPlaylistContent(source.id)
+                    if (content.isNullOrBlank()) {
+                        throw PlaylistException("Playlist M3U GitHub belum tersedia. Sinkronkan ulang.")
+                    }
+                    repository.parseContent(content)
+                } else {
+                    repository.load(url)
+                }
                 if (requestId != loadRequestId) return@launch
                 playlist = loaded
                 selectedChannelId = null
@@ -216,6 +226,7 @@ fun IptvApp(storage: PlaylistStorage) {
         field: PlaylistFormField,
         returnTo: AppScreen,
     ) {
+        if (source.isLocalM3u && field == PlaylistFormField.Url) return
         editingPlaylistId = source.id
         formTitle = if (field == PlaylistFormField.Name) {
             "Ganti Nama Playlist"
@@ -427,7 +438,11 @@ fun IptvApp(storage: PlaylistStorage) {
             activePlaylist = updatedActive
             activePlaylistId = updatedActive?.id
             drmOverrides = updatedActive?.id?.let { storage.getDrmOverrides(it) } ?: emptyMap()
-            if (updatedActive != null && updatedActive.url != savedUrl && screen != AppScreen.GitHubSync) {
+            if (
+                updatedActive != null &&
+                (updatedActive.url != savedUrl || updatedActive.isLocalM3u) &&
+                screen != AppScreen.GitHubSync
+            ) {
                 loadPlaylist(updatedActive)
             }
         }
@@ -605,6 +620,7 @@ fun IptvApp(storage: PlaylistStorage) {
                     onManageCategories = { screen = AppScreen.Categories },
                     onOpenDrmSettings = { screen = AppScreen.Drm },
                     onOpenGitHubSync = { screen = AppScreen.GitHubSync },
+                    canEditUrl = activePlaylist?.isLocalM3u != true,
                     onEditUrl = {
                         activePlaylist?.let {
                             openEditPlaylist(it, PlaylistFormField.Url, AppScreen.Browser)
@@ -782,6 +798,7 @@ private fun ChannelBrowserScreen(
     onManageCategories: () -> Unit,
     onOpenDrmSettings: () -> Unit,
     onOpenGitHubSync: () -> Unit,
+    canEditUrl: Boolean = true,
     onEditUrl: () -> Unit,
 ) {
     val favoriteChannels = remember(playlist, favoriteKeys) {
@@ -1164,13 +1181,15 @@ private fun ChannelBrowserScreen(
                             onOpenDrmSettings()
                         },
                     )
-                    SettingsMenuItem(
-                        text = "Ubah URL",
-                        onClick = {
-                            closeSettings(restoreFocus = false)
-                            onEditUrl()
-                        },
-                    )
+                    if (canEditUrl) {
+                        SettingsMenuItem(
+                            text = "Ubah URL",
+                            onClick = {
+                                closeSettings(restoreFocus = false)
+                                onEditUrl()
+                            },
+                        )
+                    }
                     SettingsMenuItem(
                         text = "Sinkron GitHub",
                         onClick = {

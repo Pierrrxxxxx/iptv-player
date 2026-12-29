@@ -116,7 +116,7 @@ internal fun GitHubSyncScreen(
                 )
                 Spacer(Modifier.height(TvDimens.HeaderSubtitleGap))
                 Text(
-                    text = "Ambil playlist.json dari repo GitHub private saat app dibuka, tiap 15 menit, atau lewat tombol Sinkron sekarang. Kalau gagal, salinan lokal tetap dipakai.",
+                    text = "Ambil playlist.json atau playlist.m3u dari repo GitHub private saat app dibuka, tiap 15 menit, atau lewat tombol Sinkron sekarang. Kalau gagal, salinan lokal tetap dipakai.",
                     fontSize = TvDimens.HeaderSubtitleFontSize,
                     color = IptvColors.TextMuted,
                 )
@@ -142,7 +142,7 @@ internal fun GitHubSyncScreen(
                                 append("Path: ${syncState.path.orEmpty()}\n")
                                 append("Token: tersimpan terenkripsi (${if (syncState.hasToken) "ada" else "belum ada"})")
                             } else {
-                                append("Isi owner, repo, path playlist.json, dan fine-grained token read-only.")
+                                append("Isi owner, repo, path file playlist, dan fine-grained token read-only.")
                             }
                             syncState.lastSuccessAt?.let { millis ->
                                 val fmt = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
@@ -189,7 +189,7 @@ internal fun GitHubSyncScreen(
                     Spacer(Modifier.height(TvDimens.CardPadding))
 
                     Text(
-                        text = "Path playlist.json",
+                        text = "Path file playlist (playlist.json / playlist.m3u)",
                         fontSize = TvDimens.LabelFontSize,
                         fontWeight = FontWeight.Medium,
                         color = IptvColors.TextPrimary,
@@ -198,7 +198,7 @@ internal fun GitHubSyncScreen(
                     DesignTextField(
                         value = path,
                         onValueChange = { path = it },
-                        placeholder = "playlist.json",
+                        placeholder = "playlist.json atau playlist.m3u",
                         isError = false,
                         onSubmit = { saveConfig() },
                     )
@@ -266,7 +266,7 @@ internal fun GitHubSyncScreen(
                 }
                 Spacer(Modifier.height(15.dp))
                 Text(
-                    text = "Format playlist.json: [{\"id\":\"...\",\"name\":\"...\",\"url\":\"...\"}]. Playlist lokal yang kamu tambah sendiri tidak dihapus. Token dienkripsi dengan Android Keystore dan tidak ditulis ke log atau backup.",
+                    text = "Format playlist.json: [{\"id\":\"...\",\"name\":\"...\",\"url\":\"...\"}]. Format playlist.m3u: file M3U biasa (#EXTM3U + #EXTINF + URL stream). Playlist lokal yang kamu tambah sendiri tidak dihapus. Token dienkripsi dengan Android Keystore dan tidak ditulis ke log atau backup.",
                     fontSize = TvDimens.HintFontSize,
                     color = IptvColors.TextMuted,
                 )
