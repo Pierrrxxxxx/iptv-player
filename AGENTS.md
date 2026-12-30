@@ -46,7 +46,7 @@ IPTV Player adalah pemutar IPTV native yang ringan (±2 MB) untuk **Android TV d
 ```text
 .
 ├── app/                              # Modul Android (Kotlin, Compose for TV, Media3)
-│   ├── build.gradle.kts              # minSdk 24, targetSdk 35, version 1.0.0 (code 7), signing CI, R8
+│   ├── build.gradle.kts              # minSdk 24, targetSdk 35, version 1.1.0 (code 8), signing CI, R8
 │   ├── proguard-rules.pro            # keep factory HLS/DASH Media3 + nama exception GitHub
 │   └── src/
 │       ├── main/java/com/example/iptvplayer/
@@ -121,7 +121,7 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 - **Layout pasca-submit URL di Android TV**: `windowSoftInputMode="adjustNothing"`, tutup IME + clear focus saat submit, pasang ulang immersive mode, density dihitung dari ukuran layar penuh.
 - **Auto reconnect**: backoff 2/4/8 detik maksimal 5 kali, retry langsung saat jaringan kembali, live kembali ke posisi live, reset setelah stabil/ganti channel; HTTP 401/403/404 tidak di-retry otomatis dan menampilkan tombol Coba lagi.
 - **Update dari app** membaca `/releases?per_page=30` (termasuk pre-release), membandingkan SemVer, download APK dengan progress, install lewat FileProvider; Android 8+ minta `REQUEST_INSTALL_PACKAGES`.
-- **Signing konsisten**: debug dan release CI memakai keystore yang sama dengan rilis alpha; workflow memverifikasi fingerprint sertifikat sebelum upload. `versionName 1.0.0`, `versionCode 7`; tag `v1.0.0` belum dibuat.
+- **Signing konsisten**: debug dan release CI memakai keystore yang sama dengan rilis alpha; workflow memverifikasi fingerprint sertifikat sebelum upload. `versionName 1.1.0`, `versionCode 8`; rilis `v1.1.0` dibuat dari `main`.
 - **Sinkron playlist GitHub**: hanya playlist yang dikelola sync GitHub yang di-update/hapus; playlist lokal aman. Entri dengan `id` atau `url` sama dengan playlist lama server digabung (tidak dobel). Fallback ke salinan lokal saat gagal. Token dienkripsi Android Keystore (AES-GCM), tidak masuk log/backup/repo.
 - **Keamanan error**: pesan error sinkron GitHub menampilkan nama class exception + HTTP status, token disanitasi; error pemutar hanya menampilkan host tanpa URL lengkap.
 - **Volume halus pemutar**: tombol volume memakai langkah `STREAM_MUSIC` sistem sampai langkah terendah yang terdengar, lalu turun lewat 13 tingkat gain ExoPlayer (`PlayerVolume.kt`, ±3 dB per langkah, minimum 1,8% gain) sebelum membisukan sistem; D-pad kiri/kanan saat overlay tertutup memakai jalur yang sama; gain disimpan di `player_volume_gain`; ExoPlayer memakai `AudioAttributes` media/movie dengan audio focus otomatis.
@@ -142,12 +142,10 @@ Signing lokal opsional lewat env `DEBUG_KEYSTORE_PATH`, `DEBUG_KEYSTORE_PASSWORD
 
 ## Status saat ini
 
-- Branch `main` bersih di commit `5569509` (`Make release signing verification robust`); `origin/main` sinkron.
+- Branch `main` bersih dan sinkron dengan `origin/main` setelah merge `feat/github-playlist-sync` (header playlist, ClearKey/dhanytv, poles UI Agy).
 - Branch `feat/server-pairing-tahap1` sudah di-merge ke `main` (ref branch masih ada di `27afba1`, tidak dihapus).
-- Versi app: `versionName = "1.0.0"`, `versionCode = 7`; tag rilis yang ada baru sampai `v0.3.1-alpha` — **tag `v1.0.0` belum dibuat**.
-- CI terakhir di `main` (`5569509`) hijau:
-  - `Build APK` run `52084388474` — artifact `iptv-player-release-apk` (±2.39 MB, signature terverifikasi).
-- Fitur yang sudah jadi: seluruh fitur di README (playlist M3U + header, multi-playlist, favorit, kategori, logo Coil, pemutar immersive + overlay + resolusi + skala, volume halus + audio focus, DRM Widevine dari `#KODIPROP` + override manual per channel, auto reconnect, updater GitHub Releases, panel Pengaturan, ui TV/HP), sinkron playlist GitHub private, workflow CI debug/release, README + LICENSE MIT + screenshot + ikon/banner baru.
+- Versi app: `versionName = "1.1.0"`, `versionCode = 8`; tag rilis tersedia sampai `v1.0.0`, rilis stabil `v1.1.0` disiapkan dari `main`.
+- Fitur yang sudah jadi: seluruh fitur di README (playlist M3U + header, multi-playlist, favorit, kategori, logo Coil, pemutar immersive + overlay + resolusi + skala, volume halus + audio focus, DRM Widevine/ClearKey dari `#KODIPROP`/suffix URL + header stream + override manual per channel, auto reconnect, updater GitHub Releases, panel Pengaturan, ui TV/HP), sinkron playlist GitHub private, workflow CI debug/release, README + LICENSE MIT + screenshot + ikon/banner baru.
 - Audit session & repo: tidak ada secret/keystore/URL playlist pribadi yang ter-commit.
 
 ## Next step

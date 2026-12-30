@@ -56,7 +56,7 @@
 
 ## Cara install
 
-APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Versi aplikasi saat ini **1.0.0**; APK release bertanda tangan juga diunggah sebagai artifact GitHub Actions saat `main` di-build. Tag rilis `v1.0.0` belum dibuat.
+APK tersedia di halaman [GitHub Releases](https://github.com/Pierrrxxxxx/iptv-player/releases). Versi aplikasi saat ini **1.1.0**; APK release bertanda tangan juga diunggah sebagai artifact GitHub Actions saat `main` di-build.
 
 ### Android TV
 

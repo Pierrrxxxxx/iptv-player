@@ -2,6 +2,12 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-30 — OpenCode (rilis stabil v1.1.0)
+
+- `feat/github-playlist-sync` di-fast-forward ke `main`; versi dinaikkan ke `versionName 1.1.0`, `versionCode 8` (update checker mendeteksi rilis baru dan Android mengizinkan upgrade).
+- Rilis `v1.1.0` dibuat dari `main` lewat tag `v*`; workflow `build-debug.yml` membangun `assembleRelease`, memverifikasi signature keystore alpha, upload artifact, dan publish GitHub Release + `app-release.apk`.
+- Isi rilis: dukungan header playlist (`stream_headers`, `#EXTHTTP`, inline ClearKey `&Header=`), ClearKey overriding PSSH, override manual ClearKey, label error Widevine/ClearKey, poles UI Agy, plus sinkron playlist GitHub private yang sebelumnya belum masuk `main`.
+
 ## 2026-12-30 — Agy (poles UI DRM ClearKey & kartu error pemutar)
 
 - Memoles tampilan `DrmSettingsScreen.kt` dan kartu error di `PlayerScreen.kt` tanpa mengubah logic, validasi, data, maupun navigasi:
