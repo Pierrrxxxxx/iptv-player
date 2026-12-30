@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -108,14 +109,27 @@ internal fun DrmSettingsScreen(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = "DRM dari #KODIPROP / suffix URL dipakai otomatis. Isi manual di sini hanya untuk menimpa license URL Widevine, ClearKey KID:KEY, atau header channel tertentu; simpan kosong untuk kembali ke playlist.",
-                fontSize = TvDimens.HintFontSize,
-                color = IptvColors.TextMuted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(TvDimens.HeaderGap))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(IptvColors.Surface, RoundedCornerShape(TvDimens.FieldRadius))
+                    .border(
+                        TvDimens.HairlineBorderWidth,
+                        IptvColors.OutlineVariant,
+                        RoundedCornerShape(TvDimens.FieldRadius),
+                    )
+                    .padding(horizontal = 13.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = "DRM dari #KODIPROP / suffix URL dipakai otomatis. Isi manual di sini hanya untuk menimpa license URL Widevine, ClearKey KID:KEY, atau header channel tertentu; simpan kosong untuk kembali ke playlist.",
+                    fontSize = TvDimens.HintFontSize,
+                    lineHeight = 14.sp,
+                    color = IptvColors.TextCategory,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             if (channels.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -138,6 +152,9 @@ internal fun DrmSettingsScreen(
                     ) { channel ->
                         val override = overrides[channel.drmOverrideKey()]
                         val playlistDrm = channel.drm?.takeIf { it.isWidevine }
+                        val hasPlaylistClearKey =
+                            channel.drm?.isClearKey == true && !channel.drm?.clearKey.isNullOrBlank()
+                        val hasActiveDrm = override != null || playlistDrm != null || hasPlaylistClearKey
                         val status = when {
                             override != null && override.isClearKey ->
                                 "Manual: ClearKey • ${override.headers.size} header"
@@ -151,7 +168,7 @@ internal fun DrmSettingsScreen(
                             playlistDrm != null ->
                                 "Playlist: Widevine (${extractHost(playlistDrm.licenseUrl)})"
 
-                            channel.drm?.isClearKey == true && !channel.drm?.clearKey.isNullOrBlank() ->
+                            hasPlaylistClearKey ->
                                 "Playlist: ClearKey"
 
                             channel.drm != null ->
@@ -159,39 +176,79 @@ internal fun DrmSettingsScreen(
 
                             else -> "Tanpa DRM playlist"
                         }
+                        val statusColor = when {
+                            hasActiveDrm -> IptvColors.Accent
+                            channel.drm != null -> IptvColors.TextCategory
+                            else -> IptvColors.TextMuted
+                        }
+                        val badgeLabel = when {
+                            override != null -> "Manual"
+                            playlistDrm != null -> "Widevine"
+                            hasPlaylistClearKey -> "ClearKey"
+                            channel.drm != null -> "DRM lain"
+                            else -> null
+                        }
+                        val rowShape = RoundedCornerShape(TvDimens.TileRadius)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    IptvColors.SurfaceHigh,
-                                    RoundedCornerShape(TvDimens.TileRadius),
+                                .background(IptvColors.SurfaceHigh, rowShape)
+                                .border(
+                                    TvDimens.HairlineBorderWidth,
+                                    if (override != null) {
+                                        IptvColors.Accent.copy(alpha = 0.4f)
+                                    } else {
+                                        IptvColors.OutlineVariant
+                                    },
+                                    rowShape,
                                 )
-                                .padding(TvDimens.TilePadding),
+                                .padding(horizontal = TvDimens.TilePadding, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = channel.name,
-                                    fontSize = TvDimens.TileNameFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IptvColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(1.5.dp))
-                                Text(
-                                    text = "${channel.category} • $status",
-                                    fontSize = TvDimens.TileSourceFontSize,
-                                    color = if (override != null || playlistDrm != null) {
-                                        IptvColors.Accent
-                                    } else {
-                                        IptvColors.TextMuted
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = channel.name,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        fontSize = TvDimens.TileNameFontSize,
+                                        fontWeight = FontWeight.Bold,
+                                        color = IptvColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    badgeLabel?.let { label ->
+                                        DrmStatusBadge(
+                                            text = label,
+                                            isAccent = hasActiveDrm,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${channel.category} • ",
+                                        fontSize = TvDimens.TileSourceFontSize,
+                                        color = IptvColors.TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = status,
+                                        modifier = Modifier.weight(1f),
+                                        fontSize = TvDimens.TileSourceFontSize,
+                                        fontWeight = if (hasActiveDrm) FontWeight.Medium else FontWeight.Normal,
+                                        color = statusColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
-                            Spacer(Modifier.width(9.dp))
+                            Spacer(Modifier.width(12.dp))
                             TvButton(
                                 text = if (override != null) "Edit Manual" else "Atur Manual",
                                 onClick = { editingChannel = channel },
@@ -318,14 +375,15 @@ private fun ChannelDrmEditDialog(
                     hideKeyboard()
                     onDismiss()
                 },
-            ),
+            )
+            .padding(horizontal = 24.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 620.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .clip(dialogShape)
                 .background(IptvColors.Surface, dialogShape)
                 .border(TvDimens.BorderWidth, IptvColors.Accent, dialogShape)
                 .clickable(
@@ -333,7 +391,8 @@ private fun ChannelDrmEditDialog(
                     indication = null,
                     onClick = {},
                 )
-                .padding(TvDimens.CardPadding),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = TvDimens.CardPadding, vertical = 18.dp),
         ) {
             Text(
                 text = "DRM Manual: ${channel.name}",
@@ -345,12 +404,14 @@ private fun ChannelDrmEditDialog(
             )
             Spacer(Modifier.height(4.dp))
             val playlistDrm = channel.drm?.takeIf { it.isWidevine }
+            val hasPlaylistClearKey =
+                channel.drm?.isClearKey == true && !channel.drm?.clearKey.isNullOrBlank()
             Text(
                 text = when {
                     playlistDrm != null ->
                         "DRM playlist: Widevine (${extractHost(playlistDrm.licenseUrl)}) • ${playlistDrm.headers.size} header"
 
-                    channel.drm?.isClearKey == true && !channel.drm?.clearKey.isNullOrBlank() ->
+                    hasPlaylistClearKey ->
                         "DRM playlist: ClearKey lokal (${channel.drm?.headers?.size ?: 0} header)"
 
                     channel.drm?.isClearKey == true ->
@@ -362,7 +423,13 @@ private fun ChannelDrmEditDialog(
                     else -> "DRM playlist: tidak ada"
                 },
                 fontSize = TvDimens.HintFontSize,
-                color = IptvColors.TextMuted,
+                color = if (playlistDrm != null || hasPlaylistClearKey) {
+                    IptvColors.Accent
+                } else {
+                    IptvColors.TextMuted
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(14.dp))
             Text(
@@ -371,7 +438,7 @@ private fun ChannelDrmEditDialog(
                 fontWeight = FontWeight.Medium,
                 color = IptvColors.TextPrimary,
             )
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(6.dp))
             DesignTextField(
                 value = licenseUrl,
                 onValueChange = {
@@ -388,6 +455,7 @@ private fun ChannelDrmEditDialog(
             Text(
                 text = "ClearKey statis: KID:KEY (masing-masing 32 hex, pisahkan koma bila lebih dari satu).",
                 fontSize = TvDimens.HintFontSize,
+                lineHeight = 13.5.sp,
                 color = IptvColors.TextMuted,
             )
             Spacer(Modifier.height(12.dp))
@@ -397,7 +465,7 @@ private fun ChannelDrmEditDialog(
                 fontWeight = FontWeight.Medium,
                 color = IptvColors.TextPrimary,
             )
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(6.dp))
             DesignTextField(
                 value = headersText,
                 onValueChange = {
@@ -412,15 +480,32 @@ private fun ChannelDrmEditDialog(
             Text(
                 text = "Pisahkan beberapa header dengan | atau ; (format Nama: Nilai atau Nama=Nilai).",
                 fontSize = TvDimens.HintFontSize,
+                lineHeight = 13.5.sp,
                 color = IptvColors.TextMuted,
             )
             if (errorMessage != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = errorMessage ?: "",
-                    fontSize = TvDimens.HintFontSize,
-                    color = IptvColors.Error,
-                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Color(0x2EF87171),
+                            RoundedCornerShape(TvDimens.FieldRadius),
+                        )
+                        .border(
+                            TvDimens.HairlineBorderWidth,
+                            IptvColors.Error.copy(alpha = 0.6f),
+                            RoundedCornerShape(TvDimens.FieldRadius),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = errorMessage ?: "",
+                        fontSize = TvDimens.HintFontSize,
+                        lineHeight = 14.sp,
+                        color = IptvColors.ErrorSoft,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
             Row(
@@ -452,5 +537,34 @@ private fun ChannelDrmEditDialog(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DrmStatusBadge(
+    text: String,
+    isAccent: Boolean,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .background(
+                color = if (isAccent) IptvColors.NavActiveBg else IptvColors.SurfaceHighest,
+                shape = shape,
+            )
+            .border(
+                width = TvDimens.HairlineBorderWidth,
+                color = if (isAccent) IptvColors.Accent.copy(alpha = 0.4f) else IptvColors.OutlineVariant,
+                shape = shape,
+            )
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isAccent) IptvColors.NavActiveText else IptvColors.TextMuted,
+            maxLines = 1,
+        )
     }
 }

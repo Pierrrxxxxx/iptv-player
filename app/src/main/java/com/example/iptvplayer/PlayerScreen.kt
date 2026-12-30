@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -627,20 +629,21 @@ fun PlayerScreen(
             backgroundColor = null,
         ) {
             playerError?.let { error ->
+                val errorCardShape = RoundedCornerShape(TvDimens.CardRadius)
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(horizontal = 24.dp)
-                        .padding(top = 78.dp, bottom = 120.dp)
-                        .widthIn(max = 570.dp)
+                        .padding(top = 72.dp, bottom = 108.dp)
+                        .widthIn(max = 600.dp)
                         .fillMaxWidth()
-                        .background(Color(0xE6131823), RoundedCornerShape(TvDimens.CardRadius))
+                        .background(Color(0xE6131823), errorCardShape)
                         .border(
                             TvDimens.BorderWidth,
                             IptvColors.Error,
-                            RoundedCornerShape(TvDimens.CardRadius),
+                            errorCardShape,
                         )
-                        .padding(horizontal = TvDimens.CardPadding, vertical = 15.dp),
+                        .padding(horizontal = TvDimens.CardPadding, vertical = 16.dp),
                 ) {
                     Text(
                         text = "Pemutaran gagal",
@@ -648,12 +651,26 @@ fun PlayerScreen(
                         fontWeight = FontWeight.Bold,
                         color = IptvColors.ErrorSoft,
                     )
-                    Spacer(Modifier.height(9.dp))
-                    PlayerErrorRow(label = "Error code", value = error.errorCodeName)
-                    PlayerErrorRow(label = "Penyebab", value = error.cause)
-                    PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
-                    PlayerErrorRow(label = error.drmSupportLabel, value = error.widevineSupport ?: "-")
-                    PlayerErrorRow(label = "Host", value = error.host)
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        PlayerErrorRow(label = "Error code", value = error.errorCodeName)
+                        PlayerErrorRow(label = "Penyebab", value = error.cause)
+                        PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
+                        PlayerErrorRow(label = error.drmSupportLabel, value = error.widevineSupport ?: "-")
+                        PlayerErrorRow(label = "Host", value = error.host)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(TvDimens.HairlineBorderWidth)
+                            .background(IptvColors.OutlineVariant),
+                    )
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -852,22 +869,27 @@ private fun PlayerErrorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 2.5.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
             text = label,
-            modifier = Modifier.width(84.dp),
+            modifier = Modifier.width(92.dp),
             fontSize = TvDimens.BodyFontSize,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
             color = IptvColors.ErrorSoft,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.width(10.dp))
         Text(
             text = value,
             modifier = Modifier.weight(1f),
             fontSize = TvDimens.BodyFontSize,
+            lineHeight = 16.sp,
             color = IptvColors.TextPrimary,
-            maxLines = 4,
+            maxLines = 6,
             overflow = TextOverflow.Ellipsis,
         )
     }

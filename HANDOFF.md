@@ -2,6 +2,19 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-30 — Agy (poles UI DRM ClearKey & kartu error pemutar)
+
+- Memoles tampilan `DrmSettingsScreen.kt` dan kartu error di `PlayerScreen.kt` tanpa mengubah logic, validasi, data, maupun navigasi:
+  - `DrmSettingsScreen.kt`:
+    - Hint di atas daftar channel dibungkus kartu tonal (`IptvColors.Surface` + border hairline `OutlineVariant`, `lineHeight = 14.sp`, `maxLines = 3`) agar nyaman dibaca dan tidak terpotong di kanvas TV 960×540.
+    - Baris channel diberi border hairline (accent lembut untuk yang punya override manual), badge tonal (`Manual` / `Widevine` / `ClearKey` / `DRM lain`), dan warna status yang konsisten: `Playlist: ClearKey` kini ikut memakai `IptvColors.Accent` (sebelumnya `TextMuted`), `DRM lain` memakai `TextCategory`, tanpa DRM memakai `TextMuted`. Isi key ClearKey tetap tidak ditampilkan.
+    - `ChannelDrmEditDialog`: padding overlay `24×18dp`, `background`/`border` + `clip` dipindah ke luar `verticalScroll` agar bingkai kartu tetap rapi saat di-scroll, warna teks DRM playlist disamakan (`Accent` untuk Widevine/ClearKey lokal), `lineHeight` hint diperhalus, dan pesan error dibungkus kotak error lembut tanpa batas `maxLines` agar pesan panjang terbaca utuh. Urutan fokus tetap: field license → header → tombol.
+  - `PlayerScreen.kt`:
+    - Kartu error pemutar diperlebar sedikit (`max = 600.dp`), padding vertikal dirapikan (`top = 72.dp, bottom = 108.dp`), daftar baris detail diberi `weight(1f, fill = false).verticalScroll(...)` supaya judul dan tombol `Coba lagi` selalu terlihat saat penyebab error ClearKey panjang atau `fontScale` besar, ditambah divider hairline di atas tombol.
+    - `PlayerErrorRow`: lebar label dinaikkan ke `92.dp` dengan jarak `10.dp`, `lineHeight = 16.sp`, dan batas `value` dinaikkan ke `maxLines = 6` agar saran ClearKey tidak terpotong.
+- Tidak ada perubahan logic/validasi (`normalizeClearKey`, `ChannelDrmOverride`, `parseDrmHeadersText`, `isSupportedLicenseUrl`, `showFatalError`, `drmSupportLabel`, `detectClearKeyCapability`, `PlayerErrorDetails`), tidak ada bump version, tidak ada tag/release.
+- Catatan untuk OpenCode: siap melanjutkan persiapan rilis; build & test diverifikasi lewat GitHub Actions di branch `feat/github-playlist-sync`.
+
 ## 2026-12-30 — OpenCode (header playlist + ClearKey override, kompatibel dhanytv)
 
 - Menyesuaikan parser & pemutar agar playlist gaya `dhanytv.m3u` (DASH ClearKey statis + header) dan `playlist-rumah` jalan tanpa ubah mesin DRM:
