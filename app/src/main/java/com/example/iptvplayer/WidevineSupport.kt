@@ -15,6 +15,10 @@ internal fun formatWidevineSupport(supported: Boolean, securityLevel: String?): 
     }
 }
 
+/** Mendeteksi dukungan ClearKey (MediaDrm skema ClearKey) di perangkat. */
+internal fun detectClearKeyCapability(): String =
+    if (MediaDrm.isCryptoSchemeSupported(C.CLEARKEY_UUID)) "Didukung" else "Tidak didukung"
+
 /** Mendeteksi dukungan Widevine dan level keamanan perangkat (L1/L3). */
 internal fun detectWidevineCapability(): String {
     if (!MediaDrm.isCryptoSchemeSupported(C.WIDEVINE_UUID)) {

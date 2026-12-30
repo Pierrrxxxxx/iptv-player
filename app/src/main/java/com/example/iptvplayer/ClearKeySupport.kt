@@ -61,16 +61,16 @@ private class ClearKeyDashManifestParser(
         extraDrmSchemeDatas: ArrayList<DrmInitData.SchemeData>,
         extraInbandEventStreams: ArrayList<Descriptor>,
     ): Representation {
-        val hasClearKeySchemeData = representationInfo.drmSchemeDatas.any { schemeData ->
+        // Selalu pakai KID dari playlist: buang PSSH ClearKey/Common bawaan manifest
+        // (bisa beda KID), lalu suntik Common PSSH dengan KID channel.
+        representationInfo.drmSchemeDatas.removeAll { schemeData ->
             schemeData.matches(C.CLEARKEY_UUID) || schemeData.matches(C.COMMON_PSSH_UUID)
         }
-        if (!hasClearKeySchemeData) {
-            val kids = keyIds.map { UUID.fromString(formatUuid(it)) }.toTypedArray()
-            val pssh = PsshAtomUtil.buildPsshAtom(C.COMMON_PSSH_UUID, kids, null)
-            representationInfo.drmSchemeDatas.add(
-                DrmInitData.SchemeData(C.COMMON_PSSH_UUID, null, MimeTypes.VIDEO_MP4, pssh),
-            )
-        }
+        val kids = keyIds.map { UUID.fromString(formatUuid(it)) }.toTypedArray()
+        val pssh = PsshAtomUtil.buildPsshAtom(C.COMMON_PSSH_UUID, kids, null)
+        representationInfo.drmSchemeDatas.add(
+            DrmInitData.SchemeData(C.COMMON_PSSH_UUID, null, MimeTypes.VIDEO_MP4, pssh),
+        )
         return super.buildRepresentation(
             representationInfo,
             label,

@@ -159,6 +159,7 @@ fun PlayerScreen(
         channel.url,
         channel.userAgent,
         channel.referer,
+        channel.headers,
         channel.drm,
     ) {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
@@ -166,8 +167,20 @@ fun PlayerScreen(
             .setUserAgent(channel.userAgent ?: DEFAULT_PLAYER_USER_AGENT)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
-        channel.referer?.let { referer ->
-            httpDataSourceFactory.setDefaultRequestProperties(mapOf("Referer" to referer))
+        val headerReferer = channel.headers.entries
+            .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+            ?.value
+        val requestHeaders = channel.headers
+            .filterKeys {
+                !it.equals("User-Agent", ignoreCase = true) &&
+                    !it.equals("Referer", ignoreCase = true)
+            }
+            .toMutableMap()
+        (channel.referer ?: headerReferer)?.let { referer ->
+            requestHeaders["Referer"] = referer
+        }
+        if (requestHeaders.isNotEmpty()) {
+            httpDataSourceFactory.setDefaultRequestProperties(requestHeaders)
         }
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val clearKey = channel.drm?.clearKey
@@ -202,11 +215,31 @@ fun PlayerScreen(
         cancelRetryWait()
         reconnectMessage = null
         pendingLiveSeek = false
-        playerError = if (details.widevineSupport == null) {
-            details.copy(widevineSupport = detectWidevineCapability())
-        } else {
-            details
+        val clearKeyChannel = channel.drm?.isClearKey == true
+        val withDrmSupport = when {
+            clearKeyChannel -> details.copy(
+                widevineSupport = details.widevineSupport ?: detectClearKeyCapability(),
+                drmSupportLabel = "ClearKey",
+            )
+
+            details.widevineSupport == null ->
+                details.copy(widevineSupport = detectWidevineCapability())
+
+            else -> details
         }
+        val withHint = if (
+            clearKeyChannel &&
+            withDrmSupport.cause.isNotBlank() &&
+            withDrmSupport.errorCodeName.startsWith("ERROR_CODE_DRM")
+        ) {
+            withDrmSupport.copy(
+                cause = withDrmSupport.cause +
+                    " • Kunci ClearKey mungkin kedaluwarsa; perbarui playlist atau isi manual.",
+            )
+        } else {
+            withDrmSupport
+        }
+        playerError = withHint
         exoPlayer.stop()
     }
 
@@ -619,7 +652,7 @@ fun PlayerScreen(
                     PlayerErrorRow(label = "Error code", value = error.errorCodeName)
                     PlayerErrorRow(label = "Penyebab", value = error.cause)
                     PlayerErrorRow(label = "HTTP status", value = error.httpStatus?.toString() ?: "-")
-                    PlayerErrorRow(label = "Widevine", value = error.widevineSupport ?: "-")
+                    PlayerErrorRow(label = error.drmSupportLabel, value = error.widevineSupport ?: "-")
                     PlayerErrorRow(label = "Host", value = error.host)
                     Spacer(Modifier.height(12.dp))
                     Row(

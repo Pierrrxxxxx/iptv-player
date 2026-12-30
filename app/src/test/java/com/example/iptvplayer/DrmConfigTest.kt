@@ -105,4 +105,115 @@ class DrmConfigTest {
         assertEquals("Didukung (level tidak diketahui)", formatWidevineSupport(true, ""))
         assertEquals("Didukung (L2)", formatWidevineSupport(true, "L2"))
     }
+
+    @Test
+    fun parsesClearKeyWithInlineAmpersandHeaders() {
+        val parsed = parseKodiLicenseKey(
+            "DE9B995D2ABA32BAE1C5DBE38A46F2D9:a2d94fdff16e9c332164a73f8b170bd3" +
+                "&User-Agent=Mozilla/5.0 (Linux) | Referer=https://stream.example/",
+        )
+        assertNotNull(parsed)
+        assertEquals("", parsed?.licenseUrl)
+        assertEquals(
+            "de9b995d2aba32bae1c5dbe38a46f2d9:a2d94fdff16e9c332164a73f8b170bd3",
+            parsed?.clearKey,
+        )
+        assertEquals(
+            mapOf(
+                "User-Agent" to "Mozilla/5.0 (Linux)",
+                "Referer" to "https://stream.example/",
+            ),
+            parsed?.headers,
+        )
+    }
+
+    @Test
+    fun keepsQueryAmpersandsInsideLicenseUrl() {
+        val parsed = parseKodiLicenseKey(
+            "https://vision.example.id/license?id=157&type=drm&token=KITKATTV|Authorization=Bearer dummy",
+        )
+        assertNotNull(parsed)
+        assertEquals("https://vision.example.id/license?id=157&type=drm&token=KITKATTV", parsed?.licenseUrl)
+        assertNull(parsed?.clearKey)
+        assertEquals(mapOf("Authorization" to "Bearer dummy"), parsed?.headers)
+    }
+
+    @Test
+    fun parsesStreamHeadersPipeAndAmpersandFormats() {
+        val piped = parseStreamHeaders(
+            "Referer=https://www.dens.tv/|referrer=https://www.dens.tv/|" +
+                "Origin=https://www.dens.tv|User-Agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64)|" +
+                "user-agent=Mozilla/5.0 Dummy",
+        )
+        assertEquals(
+            mapOf(
+                "Referer" to "https://www.dens.tv/",
+                "Origin" to "https://www.dens.tv",
+                "User-Agent" to "Mozilla/5.0 Dummy",
+            ),
+            piped,
+        )
+
+        val ampersand = parseStreamHeaders(
+            "User-Agent=Mozilla/5.0&Origin=https://www.cubmu.com&Referer=https://www.cubmu.com/",
+        )
+        assertEquals(
+            mapOf(
+                "User-Agent" to "Mozilla/5.0",
+                "Origin" to "https://www.cubmu.com",
+                "Referer" to "https://www.cubmu.com/",
+            ),
+            ampersand,
+        )
+        assertTrue(parseStreamHeaders("Referer=").isEmpty())
+        assertEquals(
+            mapOf("userSessionToken" to "abc.def.ghi"),
+            parseStreamHeaders("userSessionToken=abc.def.ghi"),
+        )
+    }
+
+    @Test
+    fun parsesExthttpJsonHeadersCaseInsensitively() {
+        val headers = parseExthttpHeaders(
+            """{"Referer": "https://stream.example/", "referrer": "https://stream.example/", "user-agent": "UA/1.0"}""",
+        )
+        assertEquals(
+            mapOf("Referer" to "https://stream.example/", "User-Agent" to "UA/1.0"),
+            headers,
+        )
+        assertEquals(emptyMap<String, String>(), parseExthttpHeaders("bukan json"))
+        assertEquals(emptyMap<String, String>(), parseExthttpHeaders("""{"Referer": ""}"""))
+    }
+
+    @Test
+    fun clearKeyOverrideRoundTripsAndMapsToClearKeyDrm() {
+        val override = ChannelDrmOverride(
+            licenseUrl = "",
+            headers = mapOf("Referer" to "https://stream.example/"),
+            clearKey = "20e9c0c07d8e4123b119fe90da5bf216:7be4e50f9c21a5e6bf74fccc75112805",
+        )
+        val parsed = parseDrmOverridesJson(encodeDrmOverridesJson(mapOf("channel-key" to override)))
+        assertEquals(override, parsed["channel-key"])
+
+        val drm = parsed.getValue("channel-key").toChannelDrm()
+        assertEquals("clearkey", drm.licenseType)
+        assertTrue(drm.isClearKey)
+        assertFalse(drm.isWidevine)
+        assertEquals(override.clearKey, drm.clearKey)
+    }
+
+    @Test
+    fun legacyWidevineOverrideJsonStillParses() {
+        val parsed = parseDrmOverridesJson(
+            """{"key-1": {"license_url": "https://license.example.com/wv", "headers": {"X-Test": "Ya"}}}""",
+        )
+        val override = parsed.getValue("key-1")
+        assertFalse(override.isClearKey)
+        assertEquals("https://license.example.com/wv", override.licenseUrl)
+        assertEquals("", override.clearKey.orEmpty())
+        val drm = override.toChannelDrm()
+        assertEquals("com.widevine.alpha", drm.licenseType)
+        assertTrue(drm.isWidevine)
+        assertNull(drm.clearKey)
+    }
 }

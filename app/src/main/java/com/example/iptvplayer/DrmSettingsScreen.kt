@@ -109,7 +109,7 @@ internal fun DrmSettingsScreen(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "Lisensi Widevine dari #KODIPROP dipakai otomatis. Isi manual di sini hanya untuk menimpa license URL/header channel tertentu; simpan kosong untuk kembali ke playlist.",
+                text = "DRM dari #KODIPROP / suffix URL dipakai otomatis. Isi manual di sini hanya untuk menimpa license URL Widevine, ClearKey KID:KEY, atau header channel tertentu; simpan kosong untuk kembali ke playlist.",
                 fontSize = TvDimens.HintFontSize,
                 color = IptvColors.TextMuted,
                 maxLines = 2,
@@ -139,6 +139,9 @@ internal fun DrmSettingsScreen(
                         val override = overrides[channel.drmOverrideKey()]
                         val playlistDrm = channel.drm?.takeIf { it.isWidevine }
                         val status = when {
+                            override != null && override.isClearKey ->
+                                "Manual: ClearKey • ${override.headers.size} header"
+
                             override != null && playlistDrm != null ->
                                 "Manual: ${extractHost(override.licenseUrl)} • Playlist: Widevine"
 
@@ -147,6 +150,9 @@ internal fun DrmSettingsScreen(
 
                             playlistDrm != null ->
                                 "Playlist: Widevine (${extractHost(playlistDrm.licenseUrl)})"
+
+                            channel.drm?.isClearKey == true && !channel.drm?.clearKey.isNullOrBlank() ->
+                                "Playlist: ClearKey"
 
                             channel.drm != null ->
                                 "Playlist: DRM lain (${channel.drm?.licenseType ?: "tidak dikenal"})"
@@ -232,7 +238,11 @@ private fun ChannelDrmEditDialog(
     val focusManager = LocalFocusManager.current
     val licenseFocusRequester = remember { FocusRequester() }
     var licenseUrl by remember(channel.id) {
-        mutableStateOf(existingOverride?.licenseUrl.orEmpty())
+        mutableStateOf(
+            existingOverride?.let { override ->
+                if (override.isClearKey) override.clearKey.orEmpty() else override.licenseUrl
+            }.orEmpty(),
+        )
     }
     var headersText by remember(channel.id) {
         mutableStateOf(formatDrmHeaders(existingOverride?.headers.orEmpty()))
@@ -253,20 +263,16 @@ private fun ChannelDrmEditDialog(
     }
 
     fun submit() {
-        val cleanUrl = licenseUrl.trim()
+        val cleanInput = licenseUrl.trim()
         val parsedHeaders = parseDrmHeadersText(headersText)
         when {
-            cleanUrl.isEmpty() && headersText.isBlank() -> {
+            cleanInput.isEmpty() && headersText.isBlank() -> {
                 hideKeyboard()
                 onSave(null)
             }
 
-            cleanUrl.isEmpty() -> {
-                errorMessage = "License URL wajib diisi (atau kosongkan header juga untuk menghapus manual)."
-            }
-
-            !isSupportedLicenseUrl(cleanUrl) -> {
-                errorMessage = "License URL harus diawali http:// atau https://."
+            cleanInput.isEmpty() -> {
+                errorMessage = "License URL / KID:KEY wajib diisi (atau kosongkan header juga untuk menghapus manual)."
             }
 
             parsedHeaders == null -> {
@@ -274,8 +280,28 @@ private fun ChannelDrmEditDialog(
             }
 
             else -> {
-                hideKeyboard()
-                onSave(ChannelDrmOverride(cleanUrl, parsedHeaders))
+                val clearKey = normalizeClearKey(cleanInput)
+                when {
+                    clearKey != null -> {
+                        hideKeyboard()
+                        onSave(
+                            ChannelDrmOverride(
+                                licenseUrl = "",
+                                headers = parsedHeaders,
+                                clearKey = clearKey,
+                            ),
+                        )
+                    }
+
+                    isSupportedLicenseUrl(cleanInput) -> {
+                        hideKeyboard()
+                        onSave(ChannelDrmOverride(cleanInput, parsedHeaders))
+                    }
+
+                    else -> {
+                        errorMessage = "Isi License URL http(s) atau ClearKey KID:KEY (32 hex : 32 hex)."
+                    }
+                }
             }
         }
     }
@@ -324,8 +350,14 @@ private fun ChannelDrmEditDialog(
                     playlistDrm != null ->
                         "DRM playlist: Widevine (${extractHost(playlistDrm.licenseUrl)}) • ${playlistDrm.headers.size} header"
 
+                    channel.drm?.isClearKey == true && !channel.drm?.clearKey.isNullOrBlank() ->
+                        "DRM playlist: ClearKey lokal (${channel.drm?.headers?.size ?: 0} header)"
+
+                    channel.drm?.isClearKey == true ->
+                        "DRM playlist: ClearKey (${channel.drm?.headers?.size ?: 0} header)"
+
                     channel.drm != null ->
-                        "DRM playlist: ${channel.drm?.licenseType ?: "tidak dikenal"} (bukan Widevine)"
+                        "DRM playlist: ${channel.drm?.licenseType ?: "tidak dikenal"}"
 
                     else -> "DRM playlist: tidak ada"
                 },
@@ -334,7 +366,7 @@ private fun ChannelDrmEditDialog(
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "License URL (Widevine)",
+                text = "License URL (Widevine) / KID:KEY ClearKey",
                 fontSize = TvDimens.LabelFontSize,
                 fontWeight = FontWeight.Medium,
                 color = IptvColors.TextPrimary,
@@ -346,11 +378,17 @@ private fun ChannelDrmEditDialog(
                     licenseUrl = it
                     if (errorMessage != null) errorMessage = null
                 },
-                placeholder = "https://license.example.com/widevine",
+                placeholder = "https://license.example.com/widevine atau 32hex:32hex",
                 isError = errorMessage != null,
                 isUrl = true,
                 onSubmit = {},
                 modifier = Modifier.focusRequester(licenseFocusRequester),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "ClearKey statis: KID:KEY (masing-masing 32 hex, pisahkan koma bila lebih dari satu).",
+                fontSize = TvDimens.HintFontSize,
+                color = IptvColors.TextMuted,
             )
             Spacer(Modifier.height(12.dp))
             Text(

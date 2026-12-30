@@ -2,6 +2,17 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2026-12-30 — OpenCode (header playlist + ClearKey override, kompatibel dhanytv)
+
+- Menyesuaikan parser & pemutar agar playlist gaya `dhanytv.m3u` (DASH ClearKey statis + header) dan `playlist-rumah` jalan tanpa ubah mesin DRM:
+  - `M3uParser.kt`: `Channel` punya `headers: Map<String,String>` ternormalisasi. Sumber header: atribut `#EXTINF`, `#EXTVLCOPT`, `#EXTHTTP:{json}` baru, `#KODIPROP:inputstream.adaptive.stream_headers=...` baru (pemisah `|` atau `&`), header inline ClearKey `KID:KEY&User-Agent=...`, dan suffix URL. Prioritas: suffix URL > `stream_headers` > `#EXTHTTP` > `#EXTVLCOPT` > `#EXTINF`. `userAgent`/`referer` tetap diisi dari hasil gabungan untuk kompatibilitas.
+  - `DrmConfig.kt`: helper `parseStreamHeaders`, `parseExthttpHeaders`, `canonicalHeaderName`, `putDrmHeader`, `copyDrmHeaders` (nama `user-agent`→`User-Agent`, `referer`/`referrer`/`http-referrer`→`Referer`, `origin`→`Origin`, dedup case-insensitive, value kosong diabaikan). `parseKodiLicenseKey` membaca `&User-Agent=...` setelah ClearKey `KID:KEY` tanpa memotong query `&` pada license URL. `ChannelDrmOverride` mendapat field `clearKey` (JSON `clear_key`; JSON lama tanpa field itu tetap terbaca); override ClearKey dipetakan ke `ChannelDrm(licenseType=clearkey, clearKey=...)`.
+  - `PlayerScreen.kt`: semua `channel.headers` dikirim ke `DefaultHttpDataSource` (`User-Agent` lewat `setUserAgent`, `Referer` digabung dari `channel.referer`, sisanya sebagai default request properties). Error player memakai label `Widevine`/`ClearKey`; channel ClearKey yang gagal `ERROR_CODE_DRM_*` diberi saran perbarui playlist/override. `WidevineSupport.kt`: `detectClearKeyCapability()`. `PlayerErrorDetails.kt`: field `drmSupportLabel`.
+  - `ClearKeySupport.kt`: parser DASH selalu membuang PSSH ClearKey/Common bawaan manifest lalu menyuntik Common PSSH berisi KID dari playlist (bukan hanya saat belum ada PSSH).
+  - `DrmSettingsScreen.kt`: field manual menerima license URL Widevine atau ClearKey `KID:KEY` (32 hex : 32 hex, bisa beberapa dipisah koma); status channel ClearKey ditampilkan tanpa membocorkan key. Perubahan teks/field di dialog ini minimal; untuk Agy silakan poles tampilannya tanpa mengubah validasi/logika.
+- Test baru di `M3uParserTest.kt` (stream_headers/EXTHTTP, prioritas header, ClearKey `KID:KEY&User-Agent`, suffix ClearKey + embedded referer) dan `DrmConfigTest.kt` (header inline, query URL, parser header, override ClearKey/legacy). Build/test lewat GitHub Actions.
+- Catatan data `dhanytv.m3u` (30 Des 2026): 70 entri DRM (68 ClearKey statis DASH, 1 ClearKey URL HLS, 1 Widevine URL HLS); 46 channel hanya punya UA/Referer dari `stream_headers`/`#EXTHTTP`; 7 dari 43 manifest ClearKey yang bisa di-fetch KID-nya sudah beda dari playlist (key upstream dirotasi) — bisa diatasi update playlist atau override ClearKey manual.
+
 ## 2026-12-29 — OpenCode (DRM dari suffix URL playlist + ClearKey)
 
 - Playlist `playlist-rumah` menaruh DRM di suffix URL (`...mpd|license_type=com.widevine.alpha&license_key=URL&User-Agent=...` / `license_type=clearkey&license_key=KID:KEY`), sebelumnya parser hanya membaca `#KODIPROP` sehingga DRM playlist tidak pernah aktif dan channel harus diisi manual.

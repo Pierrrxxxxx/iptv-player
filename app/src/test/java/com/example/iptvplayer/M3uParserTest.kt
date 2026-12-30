@@ -272,4 +272,147 @@ class M3uParserTest {
         assertEquals("org.w3.clearkey", drm?.licenseType)
         assertTrue(drm?.isWidevine == false)
     }
+
+    @Test
+    fun parsesDhanytvStyleStreamHeadersAndExthttpJson() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 group-title="TV",Indosiar
+            #KODIPROP:inputstream.adaptive.stream_headers=Referer=https://www.dens.tv/|referrer=https://www.dens.tv/|Origin=https://www.dens.tv|User-Agent=UA-Dens
+            #EXTHTTP:{"Referer":"https://www.dens.tv/","referrer":"https://www.dens.tv/","Origin":"https://www.dens.tv","User-Agent":"UA-Dens"}
+            https://example.com/indosiar.m3u8
+            #EXTINF:-1 group-title="TV",ANTV
+            #EXTVLCOPT:http-user-agent=UA-VLC
+            #KODIPROP:inputstream.adaptive.stream_headers=userSessionToken=abc.def.ghi
+            https://example.com/antv.m3u8
+            #EXTINF:-1 group-title="TV",Caruban
+            #EXTHTTP:{"Referer": "https://stream.example/", "referrer": "https://stream.example/"}
+            https://example.com/caruban.m3u8
+            #EXTINF:-1 group-title="TV",Plain
+            https://example.com/plain.m3u8
+            """.trimIndent(),
+        )
+
+        assertEquals(4, playlist.channelCount)
+
+        val indosiar = playlist.channels[0]
+        assertEquals("UA-Dens", indosiar.userAgent)
+        assertEquals("https://www.dens.tv/", indosiar.referer)
+        assertEquals(
+            mapOf(
+                "Referer" to "https://www.dens.tv/",
+                "Origin" to "https://www.dens.tv",
+                "User-Agent" to "UA-Dens",
+            ),
+            indosiar.headers,
+        )
+
+        val antv = playlist.channels[1]
+        assertEquals("UA-VLC", antv.userAgent)
+        assertNull(antv.referer)
+        assertEquals(
+            mapOf(
+                "User-Agent" to "UA-VLC",
+                "userSessionToken" to "abc.def.ghi",
+            ),
+            antv.headers,
+        )
+
+        val caruban = playlist.channels[2]
+        assertNull(caruban.userAgent)
+        assertEquals("https://stream.example/", caruban.referer)
+        assertEquals(mapOf("Referer" to "https://stream.example/"), caruban.headers)
+
+        val plain = playlist.channels[3]
+        assertTrue(plain.headers.isEmpty())
+        assertNull(plain.userAgent)
+        assertNull(plain.referer)
+    }
+
+    @Test
+    fun headerPrecedenceFollowsSuffixThenKodiPropThenExthttpThenVlcThenExtInf() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 user-agent="AttrUA" referer="https://attr.example/",Suffix Wins
+            #EXTVLCOPT:http-user-agent=VlcUA
+            #EXTVLCOPT:http-referrer=https://vlc.example/
+            #EXTHTTP:{"User-Agent":"HttpUA","Referer":"https://http.example/"}
+            #KODIPROP:inputstream.adaptive.stream_headers=User-Agent=StreamUA|Referer=https://stream.example/
+            https://example.com/a.m3u8|User-Agent=SuffixUA&Referer=https://suffix.example/
+            #EXTINF:-1 user-agent="AttrUA" referer="https://attr.example/",Stream Headers Win
+            #EXTVLCOPT:http-user-agent=VlcUA
+            #EXTVLCOPT:http-referrer=https://vlc.example/
+            #EXTHTTP:{"User-Agent":"HttpUA","Referer":"https://http.example/"}
+            #KODIPROP:inputstream.adaptive.stream_headers=User-Agent=StreamUA|Referer=https://stream.example/
+            https://example.com/b.m3u8
+            #EXTINF:-1 user-agent="AttrUA" referer="https://attr.example/",Exthttp Wins
+            #EXTVLCOPT:http-user-agent=VlcUA
+            #EXTVLCOPT:http-referrer=https://vlc.example/
+            #EXTHTTP:{"User-Agent":"HttpUA","Referer":"https://http.example/"}
+            https://example.com/c.m3u8
+            """.trimIndent(),
+        )
+
+        assertEquals("SuffixUA", playlist.channels[0].userAgent)
+        assertEquals("https://suffix.example/", playlist.channels[0].referer)
+        assertEquals("StreamUA", playlist.channels[1].userAgent)
+        assertEquals("https://stream.example/", playlist.channels[1].referer)
+        assertEquals("HttpUA", playlist.channels[2].userAgent)
+        assertEquals("https://http.example/", playlist.channels[2].referer)
+    }
+
+    @Test
+    fun parsesKodiPropClearKeyWithInlineAmpersandUserAgent() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 group-title="Local Channels",Sangaji TV
+            #KODIPROP:inputstreamaddon=inputstream.adaptive
+            #KODIPROP:inputstream.adaptive.license_type=clearkey
+            #KODIPROP:inputstream.adaptive.license_key=DE9B995D2ABA32BAE1C5DBE38A46F2D9:A2D94FDFF16E9C332164A73F8B170BD3&User-Agent=Mozilla/5.0 Sangaji
+            https://stream.example.com/index.mpd
+            """.trimIndent(),
+        )
+
+        val channel = playlist.channels.single()
+        assertEquals("https://stream.example.com/index.mpd", channel.url)
+        assertEquals("Mozilla/5.0 Sangaji", channel.userAgent)
+        assertEquals(mapOf("User-Agent" to "Mozilla/5.0 Sangaji"), channel.headers)
+        val drm = channel.drm
+        assertTrue(drm != null)
+        assertEquals("clearkey", drm?.licenseType)
+        assertEquals(
+            "de9b995d2aba32bae1c5dbe38a46f2d9:a2d94fdff16e9c332164a73f8b170bd3",
+            drm?.clearKey,
+        )
+        assertTrue(drm?.isClearKey == true)
+    }
+
+    @Test
+    fun parsesClearKeyFromPipeSuffixWithEmbeddedReferer() {
+        val playlist = M3uParser.parse(
+            """
+            #EXTM3U
+            #EXTINF:-1 group-title="Entertainment",Galaxy Premium
+            #KODIPROP:inputstreamaddon=inputstream.adaptive
+            https://stream.example.com/index.mpd|license_type=org.w3.clearkey&license_key=0D9539DB24004DA9AC36EA49A09E255C:30304533B5008AD7F33C25F225506BC0&User-Agent=referrer=https://www.visionplus.id/
+            """.trimIndent(),
+        )
+
+        val channel = playlist.channels.single()
+        assertEquals("https://stream.example.com/index.mpd", channel.url)
+        assertNull(channel.userAgent)
+        assertEquals("https://www.visionplus.id/", channel.referer)
+        assertEquals(mapOf("Referer" to "https://www.visionplus.id/"), channel.headers)
+        val drm = channel.drm
+        assertTrue(drm != null)
+        assertEquals("org.w3.clearkey", drm?.licenseType)
+        assertEquals(
+            "0d9539db24004da9ac36ea49a09e255c:30304533b5008ad7f33c25f225506bc0",
+            drm?.clearKey,
+        )
+        assertTrue(drm?.isClearKey == true)
+    }
 }

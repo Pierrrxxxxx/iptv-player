@@ -24,14 +24,28 @@ data class ChannelDrm(
 
 /** Override manual DRM per channel yang disimpan lokal di perangkat. */
 data class ChannelDrmOverride(
-    val licenseUrl: String,
+    val licenseUrl: String = "",
     val headers: Map<String, String> = emptyMap(),
+    /** Pasangan `kid:key` ClearKey statis; kosong berarti override Widevine license URL. */
+    val clearKey: String? = null,
 ) {
-    fun toChannelDrm(): ChannelDrm = ChannelDrm(
-        licenseUrl = licenseUrl,
-        headers = headers,
-        licenseType = WIDEVINE_LICENSE_TYPE,
-    )
+    val isClearKey: Boolean
+        get() = clearKey?.let { parseClearKeyPairs(it)?.isNotEmpty() == true } == true
+
+    fun toChannelDrm(): ChannelDrm = if (isClearKey) {
+        ChannelDrm(
+            licenseUrl = licenseUrl,
+            headers = headers,
+            licenseType = CLEARKEY_LICENSE_TYPE,
+            clearKey = clearKey,
+        )
+    } else {
+        ChannelDrm(
+            licenseUrl = licenseUrl,
+            headers = headers,
+            licenseType = WIDEVINE_LICENSE_TYPE,
+        )
+    }
 }
 
 internal data class ParsedDrmLicense(
@@ -76,17 +90,24 @@ internal fun normalizeClearKey(raw: String): String? =
  *
  * Format yang didukung:
  * - `URL|Header=Nilai|Header2=Nilai2`; header juga boleh dipisah `&` seperti format Kodi.
- * - `KID:KEY` (atau `kid1:key1,kid2:key2`) untuk ClearKey lokal tanpa license server.
+ * - `KID:KEY` (atau `kid1:key1,kid2:key2`) untuk ClearKey lokal tanpa license server;
+ *   header setelah `&` ikut dibaca (misalnya `KID:KEY&User-Agent=...`).
  * Segmen yang bukan header (misalnya request data) diabaikan.
  */
 internal fun parseKodiLicenseKey(raw: String): ParsedDrmLicense? {
     val parts = raw.trim().split('|')
     val head = unquote(parts.firstOrNull().orEmpty())
-    val headers = parseLicenseKeyHeaders(parts.drop(1))
+    val pipeHeaders = parseLicenseKeyHeaders(parts.drop(1))
     if (isSupportedLicenseUrl(head)) {
-        return ParsedDrmLicense(head, headers)
+        return ParsedDrmLicense(head, pipeHeaders)
     }
-    val clearKey = normalizeClearKey(head) ?: return null
+    val ampParts = head.split('&')
+    val keyPart = unquote(ampParts.firstOrNull().orEmpty())
+    val inlineHeaders = parseLicenseKeyHeaders(ampParts.drop(1))
+    val clearKey = normalizeClearKey(keyPart) ?: return null
+    val headers = linkedMapOf<String, String>()
+    headers.putAll(inlineHeaders)
+    headers.putAll(pipeHeaders)
     return ParsedDrmLicense("", headers, clearKey)
 }
 
@@ -97,10 +118,48 @@ private fun parseLicenseKeyHeaders(parts: List<String>): Map<String, String> {
         if (segment.isEmpty()) continue
         for (item in segment.split('&')) {
             val header = parseDrmHeader(item.trim()) ?: continue
-            headers[header.first] = header.second
+            putDrmHeader(headers, header.first, header.second)
         }
     }
     return headers
+}
+
+/**
+ * Parses `#KODIPROP:inputstream.adaptive.stream_headers=...`.
+ * Pemisah antar header bisa `|` (umum di playlist dens.tv) atau `&`.
+ */
+internal fun parseStreamHeaders(raw: String): Map<String, String> {
+    val headers = linkedMapOf<String, String>()
+    val trimmed = unquote(raw.trim())
+    if (trimmed.isEmpty()) return headers
+    // Kalau ada `|`, hanya `|` yang jadi pemisah supaya query string di value tidak terpotong.
+    val segments = if (trimmed.contains('|')) trimmed.split('|') else trimmed.split('&')
+    for (segment in segments) {
+        val header = parseDrmHeader(segment.trim()) ?: continue
+        putDrmHeader(headers, header.first, header.second)
+    }
+    return headers
+}
+
+/** Parses `#EXTHTTP:{"Referer":"...","User-Agent":"..."}`; JSON rusak diabaikan. */
+internal fun parseExthttpHeaders(raw: String): Map<String, String> {
+    val headers = linkedMapOf<String, String>()
+    return try {
+        val root = JSONObject(raw.trim())
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            val value = when (val rawValue = root.opt(name)) {
+                is String -> rawValue
+                is Number, is Boolean -> rawValue.toString()
+                else -> null
+            } ?: continue
+            putDrmHeader(headers, name, value)
+        }
+        headers
+    } catch (_: Exception) {
+        emptyMap()
+    }
 }
 
 /** Parses header input manual dari Pengaturan. Mengembalikan null jika ada format salah. */
@@ -114,7 +173,7 @@ internal fun parseDrmHeadersText(raw: String): Map<String, String>? {
             val trimmed = item.trim()
             if (trimmed.isEmpty()) continue
             val header = parseDrmHeader(trimmed) ?: return null
-            headers[header.first] = header.second
+            putDrmHeader(headers, header.first, header.second)
         }
     }
     return headers
@@ -138,6 +197,41 @@ private fun parseDrmHeader(raw: String): Pair<String, String>? {
     return name to value
 }
 
+/** Menyamakan nama header yang umum dipakai di playlist (case-insensitive, referrer/referer). */
+internal fun canonicalHeaderName(name: String): String {
+    val clean = name.trim()
+    return when (clean.lowercase(Locale.ROOT)) {
+        "user-agent", "http-user-agent" -> "User-Agent"
+        "referer", "referrer", "http-referer", "http-referrer" -> "Referer"
+        "origin" -> "Origin"
+        else -> clean
+    }
+}
+
+/** Menambah/menimpa header dengan nama kanonik dan membuang duplikat beda kapitalisasi. */
+internal fun putDrmHeader(headers: MutableMap<String, String>, name: String, value: String): Boolean {
+    val cleanName = name.trim()
+    if (!headerNameRegex.matches(cleanName)) return false
+    val cleanValue = value.replace("\r", "").replace("\n", "").trim()
+    if (cleanValue.isEmpty()) return false
+    val canonical = canonicalHeaderName(cleanName)
+    val iterator = headers.entries.iterator()
+    while (iterator.hasNext()) {
+        val existing = iterator.next().key
+        if (existing.equals(canonical, ignoreCase = true) || existing.equals(cleanName, ignoreCase = true)) {
+            iterator.remove()
+        }
+    }
+    headers[canonical] = cleanValue
+    return true
+}
+
+internal fun copyDrmHeaders(target: MutableMap<String, String>, source: Map<String, String>) {
+    for ((name, value) in source) {
+        putDrmHeader(target, name, value)
+    }
+}
+
 private fun unquote(value: String): String {
     val trimmed = value.trim()
     if (trimmed.length >= 2 &&
@@ -157,8 +251,10 @@ internal fun parseDrmOverridesJson(raw: String): Map<String, ChannelDrmOverride>
         while (keys.hasNext()) {
             val channelKey = keys.next()
             val item = root.optJSONObject(channelKey) ?: continue
-            val licenseUrl = item.optString("license_url").trim()
-            if (!isSupportedLicenseUrl(licenseUrl)) continue
+            val rawLicenseUrl = item.optString("license_url").trim()
+            val licenseUrl = rawLicenseUrl.takeIf { isSupportedLicenseUrl(it) }.orEmpty()
+            val clearKey = normalizeClearKey(item.optString("clear_key"))
+            if (licenseUrl.isEmpty() && clearKey == null) continue
             val headers = linkedMapOf<String, String>()
             item.optJSONObject("headers")?.let { headerObject ->
                 val headerKeys = headerObject.keys()
@@ -166,11 +262,11 @@ internal fun parseDrmOverridesJson(raw: String): Map<String, ChannelDrmOverride>
                     val name = headerKeys.next()
                     val value = headerObject.optString(name).trim()
                     if (name.isNotBlank() && value.isNotEmpty()) {
-                        headers[name] = value
+                        putDrmHeader(headers, name, value)
                     }
                 }
             }
-            result[channelKey] = ChannelDrmOverride(licenseUrl, headers)
+            result[channelKey] = ChannelDrmOverride(licenseUrl, headers, clearKey)
         }
         result
     } catch (_: Exception) {
@@ -185,12 +281,13 @@ internal fun encodeDrmOverridesJson(overrides: Map<String, ChannelDrmOverride>):
         for ((name, value) in override.headers) {
             headers.put(name, value)
         }
-        root.put(
-            channelKey,
-            JSONObject()
-                .put("license_url", override.licenseUrl)
-                .put("headers", headers),
-        )
+        val encoded = JSONObject()
+            .put("license_url", override.licenseUrl)
+            .put("headers", headers)
+        if (!override.clearKey.isNullOrBlank()) {
+            encoded.put("clear_key", override.clearKey)
+        }
+        root.put(channelKey, encoded)
     }
     return root.toString()
 }

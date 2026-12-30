@@ -11,6 +11,8 @@ data class Channel(
     val referer: String? = null,
     val logoUrl: String? = null,
     val drm: ChannelDrm? = null,
+    /** Header tambahan ternormalisasi dari playlist (User-Agent, Referer, Origin, token, dll). */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 data class ChannelGroup(
@@ -72,11 +74,13 @@ object M3uParser {
         var pendingName: String? = null
         var pendingGroup: String? = null
         var pendingExtGroup: String? = null
-        var pendingUserAgent: String? = null
-        var pendingReferer: String? = null
         var pendingLogoUrl: String? = null
         var pendingDrmLicenseType: String? = null
         var pendingDrmLicenseKey: String? = null
+        var pendingExtInfHeaders = linkedMapOf<String, String>()
+        var pendingVlcHeaders = linkedMapOf<String, String>()
+        var pendingExthttpHeaders = linkedMapOf<String, String>()
+        var pendingStreamHeaders = linkedMapOf<String, String>()
 
         for (rawLine in content.removePrefix("\uFEFF").lineSequence()) {
             val line = rawLine.trim()
@@ -91,9 +95,14 @@ object M3uParser {
                         .ifBlank { tvgName.orEmpty() }
                         .ifBlank { "Channel ${channels.size + 1}" }
                     pendingGroup = extractAttribute(groupTitleRegex, attributes)
-                    pendingUserAgent = extractAttribute(userAgentAttrRegex, attributes)
-                    pendingReferer = extractAttribute(refererAttrRegex, attributes)
                     pendingLogoUrl = extractAttribute(tvgLogoRegex, attributes)
+                    pendingExtInfHeaders = linkedMapOf()
+                    extractAttribute(userAgentAttrRegex, attributes)?.let {
+                        putDrmHeader(pendingExtInfHeaders, "User-Agent", it)
+                    }
+                    extractAttribute(refererAttrRegex, attributes)?.let {
+                        putDrmHeader(pendingExtInfHeaders, "Referer", it)
+                    }
                 }
 
                 line.startsWith("#EXTVLCOPT", ignoreCase = true) -> {
@@ -105,8 +114,11 @@ object M3uParser {
                             val value = option.substring(separator + 1).trim().takeIf { it.isNotEmpty() }
                             if (value != null) {
                                 when (key) {
-                                    "http-user-agent", "user-agent" -> pendingUserAgent = value
-                                    "http-referrer", "http-referer", "referrer", "referer" -> pendingReferer = value
+                                    "http-user-agent", "user-agent" ->
+                                        putDrmHeader(pendingVlcHeaders, "User-Agent", value)
+
+                                    "http-referrer", "http-referer", "referrer", "referer" ->
+                                        putDrmHeader(pendingVlcHeaders, "Referer", value)
                                 }
                             }
                         }
@@ -115,6 +127,11 @@ object M3uParser {
 
                 line.startsWith("#EXTGRP", ignoreCase = true) -> {
                     pendingExtGroup = line.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }
+                }
+
+                line.startsWith("#EXTHTTP", ignoreCase = true) -> {
+                    val rawHeaders = line.substringAfter(':', "").trim()
+                    copyDrmHeaders(pendingExthttpHeaders, parseExthttpHeaders(rawHeaders))
                 }
 
                 line.startsWith("#KODIPROP", ignoreCase = true) -> {
@@ -127,6 +144,8 @@ object M3uParser {
                             when (key) {
                                 "inputstream.adaptive.license_type" -> pendingDrmLicenseType = value
                                 "inputstream.adaptive.license_key" -> pendingDrmLicenseKey = value
+                                "inputstream.adaptive.stream_headers" ->
+                                    copyDrmHeaders(pendingStreamHeaders, parseStreamHeaders(value))
                             }
                         }
                     }
@@ -140,35 +159,54 @@ object M3uParser {
                         val parsedUrl = splitPipeHeaders(line)
                         if (parsedUrl.url.isNotEmpty()) {
                             val category = pendingGroup ?: pendingExtGroup ?: DEFAULT_CATEGORY
+                            val drm = buildChannelDrm(
+                                licenseType = parsedUrl.drmLicenseType ?: pendingDrmLicenseType,
+                                licenseKey = parsedUrl.drmLicenseKey ?: pendingDrmLicenseKey,
+                            )
+                            val headers = linkedMapOf<String, String>()
+                            copyDrmHeaders(headers, pendingExtInfHeaders)
+                            copyDrmHeaders(headers, pendingVlcHeaders)
+                            copyDrmHeaders(headers, pendingExthttpHeaders)
+                            copyDrmHeaders(headers, pendingStreamHeaders)
+                            if (drm?.isClearKey == true) {
+                                // Format `KID:KEY&User-Agent=...`: tidak ada license server,
+                                // jadi header itu dipakai untuk request stream juga.
+                                copyDrmHeaders(headers, drm.headers)
+                            }
+                            parsedUrl.userAgent?.let { putDrmHeader(headers, "User-Agent", it) }
+                            parsedUrl.referer?.let { putDrmHeader(headers, "Referer", it) }
                             channels += Channel(
                                 id = channels.size,
                                 name = name,
                                 url = parsedUrl.url,
                                 category = category,
-                                userAgent = parsedUrl.userAgent ?: pendingUserAgent,
-                                referer = parsedUrl.referer ?: pendingReferer,
+                                userAgent = headerValue(headers, "User-Agent"),
+                                referer = headerValue(headers, "Referer"),
                                 logoUrl = pendingLogoUrl,
-                                drm = buildChannelDrm(
-                                    licenseType = parsedUrl.drmLicenseType ?: pendingDrmLicenseType,
-                                    licenseKey = parsedUrl.drmLicenseKey ?: pendingDrmLicenseKey,
-                                ),
+                                drm = drm,
+                                headers = headers.toMap(),
                             )
                         }
                     }
                     pendingName = null
                     pendingGroup = null
                     pendingExtGroup = null
-                    pendingUserAgent = null
-                    pendingReferer = null
                     pendingLogoUrl = null
                     pendingDrmLicenseType = null
                     pendingDrmLicenseKey = null
+                    pendingExtInfHeaders = linkedMapOf()
+                    pendingVlcHeaders = linkedMapOf()
+                    pendingExthttpHeaders = linkedMapOf()
+                    pendingStreamHeaders = linkedMapOf()
                 }
             }
         }
 
         return Playlist(channels)
     }
+
+    private fun headerValue(headers: Map<String, String>, name: String): String? =
+        headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 
     private fun buildChannelDrm(licenseType: String?, licenseKey: String?): ChannelDrm? {
         val key = unquotePropertyValue(licenseKey ?: return null)
