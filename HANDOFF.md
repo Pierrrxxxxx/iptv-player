@@ -2,6 +2,17 @@
 
 Catatan serah terima antar-agent. Baca file ini sebelum mulai tugas; catat di sini kalau butuh perubahan di area agent lain.
 
+## 2027-01-01 — Agy (icon & banner Google modern + aksen warna beranda)
+
+- Mengganti aset visual agar selaras bergaya aplikasi Google modern (gradasi biru putih):
+  - `app/src/main/res/drawable/ic_launcher.png` (512×512 RGB PNG, background putih `#FFFFFF`, glyph segitiga play + 2 gelombang sinyal dengan layer gradasi biru Google transparan).
+  - `app/src/main/res/drawable/tv_banner.png` (640×360 RGB PNG, background putih `#FFFFFF`, icon baru di kiri + teks `TV PLAYER` bergradasi biru Google `#1967D2` → `#4285F4`).
+- Menyelaraskan palet & tampilan beranda di `DesignTokens.kt` dan `IptvApp.kt` tanpa mengubah logic, data, maupun navigasi:
+  - `DesignTokens.kt`: memperbarui token `IptvColors` ke dark tonal Google Blue (`Background = #0B1018`, `Surface = #111827`, `SurfaceHigh = #182235`, `SurfaceHighest = #212F47`, `Accent = #7CB4FF`, `AccentStrong = #1A73E8`, `AccentMid = #4285F4`, `AccentIce = #DCEBFF`, `NavActiveBg = #1A3A6E`, `FocusBg = #F4F8FF`, `Outline = #334766`, `OutlineVariant = #1F2B40`).
+  - `IptvApp.kt`: glow gradasi biru halus di latar `BrowserStatusScreen` dan `ChannelBrowserScreen`, brand mark header sidebar menampilkan `R.drawable.ic_launcher` di wadah rounded putih, pill jumlah channel memakai gradasi biru Google dengan border halus, kategori aktif memakai gradasi horizontal biru Google, dan pasangan warna pertama `badgeTonalPairs` diselaraskan ke `#DCEBFF` / `#1557B0`.
+- Tidak ada perubahan di `app/build.gradle.kts`, `AndroidManifest.xml`, maupun logic/navigasi.
+- **Permintaan untuk OpenCode (diminta eksplisit oleh user: "buat release ya")**: silakan bump `versionCode` (8 → 9) dan `versionName` (`1.1.0` → `1.1.1` atau `1.2.0`) di `app/build.gradle.kts`, lalu buat tag & rilis GitHub baru lewat workflow `build-debug.yml`.
+
 ## 2026-12-30 — OpenCode (rilis stabil v1.1.0)
 
 - `feat/github-playlist-sync` di-fast-forward ke `main`; versi dinaikkan ke `versionName 1.1.0`, `versionCode 8` (update checker mendeteksi rilis baru dan Android mengizinkan upgrade).

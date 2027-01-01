@@ -8,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,9 +58,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -708,6 +711,14 @@ private fun BrowserStatusScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            IptvColors.AccentStrong.copy(alpha = 0.14f),
+                            IptvColors.Background,
+                        ),
+                    ),
+                )
                 .padding(horizontal = TvDimens.MainPaddingH, vertical = TvDimens.MainPaddingV),
             contentAlignment = Alignment.Center,
         ) {
@@ -863,7 +874,19 @@ private fun ChannelBrowserScreen(
     }
 
     ScaledTvCanvas(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            IptvColors.Background,
+                            IptvColors.Background,
+                            IptvColors.AccentStrong.copy(alpha = 0.12f),
+                        ),
+                    ),
+                ),
+        ) {
         Row(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -884,17 +907,32 @@ private fun ChannelBrowserScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(IptvColors.Accent),
-                        )
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.White)
+                                .border(
+                                    width = 0.75.dp,
+                                    color = IptvColors.AccentIce.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(6.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_launcher),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp),
+                            )
+                        }
                         Text(
                             text = "IPTV Player",
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = IptvColors.TextPrimary,
                             maxLines = 1,
@@ -991,21 +1029,26 @@ private fun ChannelBrowserScreen(
                             Box(
                                 modifier = Modifier
                                     .background(
-                                        IptvColors.SurfaceHigh,
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                IptvColors.AccentStrong.copy(alpha = 0.24f),
+                                                IptvColors.AccentMid.copy(alpha = 0.14f),
+                                            ),
+                                        ),
                                         RoundedCornerShape(50),
                                     )
                                     .border(
                                         TvDimens.HairlineBorderWidth,
-                                        IptvColors.OutlineVariant,
+                                        IptvColors.Accent.copy(alpha = 0.34f),
                                         RoundedCornerShape(50),
                                     )
-                                    .padding(horizontal = 9.dp, vertical = 2.5.dp),
+                                    .padding(horizontal = 10.dp, vertical = 2.5.dp),
                             ) {
                                 Text(
                                     text = "${currentGroup.channels.size} channel",
                                     fontSize = TvDimens.HeaderSubtitleFontSize,
-                                    fontWeight = FontWeight.Medium,
-                                    color = IptvColors.Accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IptvColors.AccentIce,
                                 )
                             }
                         }
@@ -1344,18 +1387,31 @@ private fun CategoryButton(
     val borderColor by animateColorAsState(
         targetValue = when {
             highlighted -> IptvColors.Accent
-            selected -> IptvColors.Accent.copy(alpha = 0.25f)
+            selected -> IptvColors.Accent.copy(alpha = 0.42f)
             else -> Color.Transparent
         },
         animationSpec = tween(durationMillis = 120),
         label = "categoryBorder",
     )
+    val bgModifier = if (selected) {
+        Modifier.background(
+            Brush.horizontalGradient(
+                colors = listOf(
+                    IptvColors.AccentStrong.copy(alpha = 0.44f),
+                    IptvColors.AccentMid.copy(alpha = 0.24f),
+                ),
+            ),
+            shape,
+        )
+    } else {
+        Modifier.background(containerColor, shape)
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(TvDimens.CategoryHeight)
-            .background(containerColor, shape)
+            .then(bgModifier)
             .border(
                 width = if (highlighted) TvDimens.BorderWidth else TvDimens.HairlineBorderWidth,
                 color = borderColor,
@@ -1654,7 +1710,7 @@ private fun ChannelTile(
 }
 
 private val badgeTonalPairs = listOf(
-    Color(0xFFD3E3FD) to Color(0xFF0B3A75),
+    Color(0xFFDCEBFF) to Color(0xFF1557B0),
     Color(0xFFD6E8E5) to Color(0xFF0F4C45),
     Color(0xFFE3DCFA) to Color(0xFF3C2570),
     Color(0xFFF9DEC9) to Color(0xFF6B3410),
